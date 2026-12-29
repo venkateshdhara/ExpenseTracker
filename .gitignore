@@ -1,0 +1,39 @@
+# Gradle & Android Build Outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Local environment & IDE files
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Keystores & Secrets
+*.jks
+*.keystore
+google-services.json
+*.env
+
+# Privacy Protection — NEVER commit personal financial data, statements, backups, or databases!
+*.csv
+*.pdf
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+RupeeOrbit_Backup*.json
+tools/bank_statement_csv_agent/output/
+tools/bank_statement_csv_agent/input/
+__pycache__/
+*.pyc
