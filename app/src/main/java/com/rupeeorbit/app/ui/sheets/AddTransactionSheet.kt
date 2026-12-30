@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
@@ -61,6 +62,7 @@ fun AddTransactionSheet(
     initialTitle: String = "",
     lookupMerchantCategory: (String, TransactionType) -> Long? = { _, _ -> null },
     onVoiceRecordClick: () -> Unit,
+    onScanScreenshotClick: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (Transaction) -> Unit,
     onDelete: ((Transaction) -> Unit)? = null
@@ -76,13 +78,15 @@ fun AddTransactionSheet(
     }
     var title by remember(voicePrefill, initialTitle) { mutableStateOf(existing?.title ?: voicePrefill?.title ?: initialTitle) }
     var note by remember(voicePrefill) { mutableStateOf(existing?.note ?: voicePrefill?.note ?: "") }
-    var comment by remember(existing, voicePrefill) { mutableStateOf(existing?.comment ?: "") }
+    var comment by remember(existing, voicePrefill) { mutableStateOf(existing?.comment ?: voicePrefill?.comment ?: "") }
     var includeTransferCategory by remember(existing, voicePrefill) {
         mutableStateOf(
             if (existing != null && existing.type == TransactionType.TRANSFER) existing.categoryId != null else true
         )
     }
-    var timestamp by remember { mutableLongStateOf(existing?.timestamp ?: System.currentTimeMillis()) }
+    var timestamp by remember(existing, voicePrefill) {
+        mutableLongStateOf(existing?.timestamp ?: voicePrefill?.timestamp ?: System.currentTimeMillis())
+    }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val expenseCats = remember(categories) { categories.filter { it.type == CategoryType.EXPENSE } }
@@ -156,11 +160,22 @@ fun AddTransactionSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Black
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (existing == null) {
+                        FilledTonalButton(
+                            onClick = onScanScreenshotClick,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.DocumentScanner, null, tint = tokens.goldAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Scan", fontWeight = FontWeight.Bold)
+                        }
+                    }
                     FilledTonalButton(
                         onClick = onVoiceRecordClick,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Rounded.Mic, null, tint = tokens.spendColor, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -170,6 +185,31 @@ fun AddTransactionSheet(
                         TextButton(onClick = { onDelete(existing) }) {
                             Text("Delete", color = tokens.spendColor, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+
+            if (existing == null && !voicePrefill?.sourceLabel.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tokens.goldAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, tokens.goldAccent.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.DocumentScanner, null, tint = tokens.goldAccent, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = voicePrefill?.sourceLabel.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

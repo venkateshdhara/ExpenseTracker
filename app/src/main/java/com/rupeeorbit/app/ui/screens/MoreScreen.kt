@@ -95,6 +95,7 @@ fun MoreScreen(
     onSimulateBankSms: (String, String) -> Unit,
     onExportCsv: () -> Unit,
     onImportCsv: () -> Unit,
+    onScanScreenshot: () -> Unit = {},
     onBackupGoogleDrive: () -> Unit,
     onRestoreGoogleDrive: () -> Unit,
     onOpenFeatureGuide: () -> Unit = {},
@@ -118,6 +119,7 @@ fun MoreScreen(
             onRestoreGoogleDrive = onRestoreGoogleDrive,
             onExportCsv = onExportCsv,
             onImportCsv = onImportCsv,
+            onScanScreenshot = onScanScreenshot,
             onClearAllTransactions = onClearAllTransactions,
             onOpenFeatureGuide = onOpenFeatureGuide,
             onOpenCustomAnalysis = onOpenCustomAnalysis
@@ -229,6 +231,7 @@ private fun MoreMenuScreen(
     onRestoreGoogleDrive: () -> Unit,
     onExportCsv: () -> Unit,
     onImportCsv: () -> Unit,
+    onScanScreenshot: () -> Unit = {},
     onClearAllTransactions: (Boolean) -> Unit,
     onOpenFeatureGuide: () -> Unit,
     onOpenCustomAnalysis: () -> Unit
@@ -236,15 +239,56 @@ private fun MoreMenuScreen(
     val tokens = LocalOrbitTokens.current
     val initialChar = if (googleEmail.isNotBlank()) googleEmail.first().uppercaseChar().toString() else "R"
     var showEraseDialog by remember { mutableStateOf(false) }
+    val isGoogleSignedIn = googleEmail.isNotBlank()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 116.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Top Google Profile & Google Drive Backup Card (matching user's More screenshot!)
+        // 1. Editorial Studio Masthead
         item {
-            SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "COMMAND STUDIO",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 2.sp,
+                        color = tokens.goldAccent
+                    )
+                    Text("Studio", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+                }
+                Surface(
+                    onClick = { onSelectSection(MoreSection.SETTINGS) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = tokens.cardBg,
+                    border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Palette, null, tint = tokens.goldAccent, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = currentTheme.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Sculpted Member & Cloud Vault Hero Slab
+        item {
+            HeroBannerCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -258,24 +302,25 @@ private fun MoreMenuScreen(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(Color(0xFFEC4899), Color(0xFF7C3AED)))),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(tokens.goldAccent.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(initialChar, color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                                Text(initialChar, color = tokens.goldAccent, fontWeight = FontWeight.Black, fontSize = 20.sp)
                             }
                             Column {
                                 Text(
-                                    text = if (googleEmail.isNotBlank()) googleEmail.substringBefore("@").replaceFirstChar { it.uppercase() } else "Sign in with Google",
+                                    text = if (isGoogleSignedIn) googleEmail.substringBefore("@").replaceFirstChar { it.uppercase() } else "Sign in with Google",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Black,
+                                    color = tokens.heroContentPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (googleEmail.isNotBlank()) googleEmail else "Tap to connect Google account for Drive",
+                                    text = if (isGoogleSignedIn) googleEmail else "Tap to link Google Drive vault",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = tokens.heroContentSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -283,113 +328,121 @@ private fun MoreMenuScreen(
                         }
                         Surface(
                             onClick = { onSelectSection(MoreSection.SETTINGS) },
-                            shape = CircleShape,
-                            color = tokens.pillTrackBg,
-                            border = BorderStroke(1.dp, tokens.cardBorder)
+                            shape = RoundedCornerShape(10.dp),
+                            color = tokens.heroSubPillBg,
+                            border = BorderStroke(1.dp, tokens.goldAccent.copy(alpha = 0.35f))
                         ) {
-                            Icon(Icons.Rounded.VerifiedUser, null, tint = tokens.navActiveTint, modifier = Modifier.padding(9.dp).size(18.dp))
+                            Icon(Icons.Rounded.VerifiedUser, null, tint = tokens.goldAccent, modifier = Modifier.padding(9.dp).size(18.dp))
                         }
                     }
 
-                    HorizontalDivider(color = tokens.cardBorder.copy(alpha = 0.45f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    // Recessed Cloud Vault Status + NeoPop Backup CTA
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = tokens.heroSubPillBg,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
                     ) {
-                        val isGoogleSignedIn = googleEmail.isNotBlank()
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Last backup", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                text = if (isGoogleSignedIn) lastBackupTime else "Sign in with Google to enable Drive backup",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = onBackupGoogleDrive,
-                            enabled = isGoogleSignedIn,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text("Backup now", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        }
-                    }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("DRIVE CLOUD VAULT", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.4.sp, color = tokens.heroContentSecondary)
+                                    Text(
+                                        text = if (isGoogleSignedIn) lastBackupTime else "Sign in to enable Drive backup",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = tokens.heroContentPrimary
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                NeoPopButton(
+                                    text = "BACKUP NOW",
+                                    onClick = onBackupGoogleDrive,
+                                    enabled = isGoogleSignedIn,
+                                    modifier = Modifier.width(126.dp)
+                                )
+                            }
 
-                    HorizontalDivider(color = tokens.cardBorder.copy(alpha = 0.45f))
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val isGoogleSignedIn = googleEmail.isNotBlank()
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Daily Auto-Backup (8:00 AM)",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isGoogleSignedIn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = when {
-                                    !isGoogleSignedIn -> "Sign in with your Google account first to enable"
-                                    isDriveBackupLinked -> "Overwrites RupeeOrbit_Backup.json daily at 8:00 AM"
-                                    else -> "Tap 'Backup now' once to link your Drive file"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Daily Auto-Backup (8:00 AM)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isGoogleSignedIn) tokens.heroContentPrimary else tokens.heroContentSecondary
+                                    )
+                                    Text(
+                                        text = when {
+                                            !isGoogleSignedIn -> "Sign in with Google first to enable"
+                                            isDriveBackupLinked -> "Overwrites RupeeOrbit_Backup.json daily"
+                                            else -> "Tap Backup Now once to link Drive folder"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = tokens.heroContentSecondary
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Switch(
+                                    checked = isGoogleSignedIn && autoBackupEnabled,
+                                    onCheckedChange = onToggleAutoBackup,
+                                    enabled = isGoogleSignedIn
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = isGoogleSignedIn && autoBackupEnabled,
-                            onCheckedChange = onToggleAutoBackup,
-                            enabled = isGoogleSignedIn
-                        )
                     }
                 }
             }
         }
 
-        // 2x3 Action Grid (Exact layout from user's More screenshot!)
+        // 3. 2x3 Command Modules Bento Grid
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionOverline(text = "COMMAND MODULES")
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MoreGridTile("Transactions", Icons.AutoMirrored.Rounded.FormatListBulleted, Color(0xFF38BDF8), Modifier.weight(1f)) { onSelectSection(MoreSection.TRANSACTIONS) }
                     MoreGridTile("Scheduled ($scheduledCount)", Icons.Rounded.EventRepeat, Color(0xFF06B6D4), Modifier.weight(1f)) { onSelectSection(MoreSection.SCHEDULED) }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreGridTile("Budgets", Icons.Rounded.AccountBalanceWallet, Color(0xFFF43F5E), Modifier.weight(1f)) { onSelectSection(MoreSection.BUDGETS) }
-                    MoreGridTile("Categories", Icons.Rounded.Category, Color(0xFF10B981), Modifier.weight(1f)) { onSelectSection(MoreSection.CATEGORIES) }
+                    MoreGridTile("Budgets", Icons.Rounded.AccountBalanceWallet, Color(0xFFFF3B30), Modifier.weight(1f)) { onSelectSection(MoreSection.BUDGETS) }
+                    MoreGridTile("Categories", Icons.Rounded.Category, Color(0xFF00D084), Modifier.weight(1f)) { onSelectSection(MoreSection.CATEGORIES) }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreGridTile("SMS Auto-Read", Icons.Rounded.Sms, Color(0xFF8B5CF6), Modifier.weight(1f)) { onSelectSection(MoreSection.SMS_CENTER) }
-                    MoreGridTile("Debts ($debtsCount)", Icons.Rounded.Handshake, Color(0xFFF59E0B), Modifier.weight(1f)) { onSelectSection(MoreSection.DEBTS) }
+                    MoreGridTile("SMS Auto-Read", Icons.Rounded.Sms, Color(0xFFA78BFA), Modifier.weight(1f)) { onSelectSection(MoreSection.SMS_CENTER) }
+                    MoreGridTile("Debts ($debtsCount)", Icons.Rounded.Handshake, tokens.goldAccent, Modifier.weight(1f)) { onSelectSection(MoreSection.DEBTS) }
                 }
             }
         }
 
-        // Views: Day | Calendar | Custom (Exact 3-tile row from user's More screenshot!)
+        // 4. Views: Day | Calendar | Custom
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Views", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionOverline(text = "PERSPECTIVES")
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ViewModeTile("Day", Icons.Rounded.ViewDay, Color(0xFF38BDF8), Modifier.weight(1f)) { onSelectSection(MoreSection.DAY_VIEW) }
-                    ViewModeTile("Calendar", Icons.Rounded.CalendarMonth, Color(0xFF10B981), Modifier.weight(1f)) { onSelectSection(MoreSection.CALENDAR_VIEW) }
-                    ViewModeTile("Custom", Icons.Rounded.Tune, Color(0xFFA855F7), Modifier.weight(1f)) { onOpenCustomAnalysis() }
+                    ViewModeTile("Calendar", Icons.Rounded.CalendarMonth, Color(0xFF00D084), Modifier.weight(1f)) { onSelectSection(MoreSection.CALENDAR_VIEW) }
+                    ViewModeTile("Custom", Icons.Rounded.Tune, tokens.goldAccent, Modifier.weight(1f)) { onOpenCustomAnalysis() }
                 }
             }
         }
 
-        // More options list (exact grouped card style from screenshot!)
+        // 5. Vault Utilities Menu
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("More options", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                SectionOverline(text = "VAULT UTILITIES")
+                SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                    MoreOptionRow(Icons.Rounded.DocumentScanner, "Scan UPI Screenshot (PhonePe / GPay / BHIM)") { onScanScreenshot() }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = tokens.cardBorder.copy(alpha = 0.4f))
                     MoreOptionRow(
                         Icons.Rounded.MergeType,
                         if (duplicatesCount > 0) "Merge Duplicates ($duplicatesCount found)" else "Review & Merge Duplicates"
@@ -406,7 +459,7 @@ private fun MoreMenuScreen(
                     MoreOptionRow(Icons.Rounded.CloudDownload, "Restore Backup from Google Drive") { onRestoreGoogleDrive() }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = tokens.cardBorder.copy(alpha = 0.4f))
                     MoreOptionRow(Icons.Rounded.DeleteForever, "Erase All Transactions") { showEraseDialog = true }
-                    if (googleEmail.isNotBlank()) {
+                    if (isGoogleSignedIn) {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = tokens.cardBorder.copy(alpha = 0.4f))
                         MoreOptionRow(Icons.AutoMirrored.Rounded.Logout, "Sign out ($googleEmail)") { onSignOutGoogle() }
                     }
@@ -414,25 +467,28 @@ private fun MoreMenuScreen(
             }
         }
 
-        // App Version Footer
+        // 6. Editorial Colophon Footer
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 4.dp),
+                    .padding(top = 6.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(tokens.goldAccent))
+                    Text(
+                        text = "RUPEEORBIT • BETA 1.1",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 2.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
-                    text = "RupeeOrbit • Beta 1.0",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Private on-device expense tracker",
+                    text = "Private on-device wealth ledger",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                 )
             }
         }

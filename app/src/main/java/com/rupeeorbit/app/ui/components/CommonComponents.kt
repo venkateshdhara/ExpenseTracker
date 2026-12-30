@@ -122,15 +122,105 @@ fun accountTypeIcon(type: AccountType): ImageVector = when (type) {
 }
 
 @Composable
+fun SectionOverline(
+    text: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val tokens = LocalOrbitTokens.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(tokens.goldAccent)
+            )
+            Text(
+                text = text.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 2.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun NeoPopButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    containerColor: Color? = null,
+    contentColor: Color? = null
+) {
+    val tokens = LocalOrbitTokens.current
+    val bg = containerColor ?: tokens.pillActiveBg
+    val fg = contentColor ?: tokens.pillActiveText
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = modifier
+            .padding(bottom = 3.dp, end = 2.dp)
+    ) {
+        // Subtle tactile plinth behind button (CRED-inspired, softened for RupeeOrbit)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 2.dp, y = 3.dp)
+                .clip(shape)
+                .background(if (tokens.isDark) tokens.goldAccent.copy(alpha = if (enabled) 0.45f else 0.12f) else tokens.cardPlinthColor.copy(alpha = if (enabled) 0.85f else 0.25f))
+        )
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            shape = shape,
+            color = if (enabled) bg else bg.copy(alpha = 0.4f),
+            border = BorderStroke(1.dp, if (tokens.isDark) Color.White.copy(alpha = 0.15f) else tokens.cardBorder)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun SoftCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 14.dp,
     containerColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    val shape = RoundedCornerShape(cornerRadius)
+    // Crisp architectural radius (CRED-inspired sharpness with RupeeOrbit's refined 12-14dp chamfer)
+    val sculptedRadius = cornerRadius.coerceAtMost(16.dp)
+    val shape = RoundedCornerShape(sculptedRadius)
     Surface(
         modifier = modifier
             .clip(shape)
@@ -138,8 +228,11 @@ fun SoftCard(
         shape = shape,
         color = containerColor ?: tokens.cardBg,
         tonalElevation = 0.dp,
-        shadowElevation = if (tokens.isDark) 0.dp else 1.5.dp,
-        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorder)
+        shadowElevation = if (tokens.isDark) 0.dp else 2.dp,
+        border = BorderStroke(
+            width = tokens.cardBorderWidth,
+            color = if (tokens.isDark) tokens.cardBorder else tokens.cardBorder.copy(alpha = 0.18f)
+        )
     ) {
         Column(content = content)
     }
@@ -148,18 +241,43 @@ fun SoftCard(
 @Composable
 fun HeroBannerCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
+    cornerRadius: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    val shape = RoundedCornerShape(cornerRadius)
+    val sculptedRadius = cornerRadius.coerceAtMost(18.dp)
+    val shape = RoundedCornerShape(sculptedRadius)
     Box(
         modifier = modifier
-            .shadow(if (tokens.isDark) 2.dp else 6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f))
+            .shadow(if (tokens.isDark) 6.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f))
             .clip(shape)
             .background(tokens.heroBrush)
-            .border(tokens.cardBorderWidth, tokens.cardBorder.copy(alpha = 0.4f), shape)
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        tokens.goldAccent.copy(alpha = 0.55f),
+                        tokens.heroBorderColor,
+                        tokens.goldAccent.copy(alpha = 0.2f)
+                    )
+                ),
+                shape = shape
+            )
     ) {
+        // Signature RupeeOrbit subtle corner orbital arc accent
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawCircle(
+                color = tokens.goldAccent.copy(alpha = 0.06f),
+                radius = size.minDimension * 0.72f,
+                center = Offset(size.width * 0.94f, size.height * 0.1f)
+            )
+            drawCircle(
+                color = tokens.goldAccent.copy(alpha = 0.12f),
+                radius = size.minDimension * 0.72f,
+                center = Offset(size.width * 0.94f, size.height * 0.1f),
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
         Column(modifier = Modifier.fillMaxWidth().padding(20.dp), content = content)
     }
 }
@@ -174,8 +292,9 @@ fun PillSegmentedControl(
     val tokens = LocalOrbitTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = tokens.pillTrackBg
+        shape = RoundedCornerShape(10.dp),
+        color = tokens.pillTrackBg,
+        border = BorderStroke(0.8.dp, tokens.cardBorder.copy(alpha = if (tokens.isDark) 0.9f else 0.18f))
     ) {
         Row(
             modifier = Modifier.padding(3.dp),
@@ -186,11 +305,10 @@ fun PillSegmentedControl(
                 Surface(
                     onClick = { onSelect(idx) },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(11.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (active) tokens.pillActiveBg else Color.Transparent,
                     tonalElevation = 0.dp,
-                    shadowElevation = if (active && !tokens.isDark) 2.dp else 0.dp,
-                    border = if (active && !tokens.isDark) BorderStroke(0.5.dp, tokens.cardBorder) else null
+                    shadowElevation = 0.dp
                 ) {
                     Box(
                         modifier = Modifier
@@ -199,9 +317,10 @@ fun PillSegmentedControl(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            text = label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 0.9.sp,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                             color = if (active) tokens.pillActiveText else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -630,10 +749,10 @@ fun SmallTagChip(text: String, color: Color) {
 }
 
 enum class MainTab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Rounded.Home),
-    ANALYSIS("Analysis", Icons.Rounded.BarChart),
-    ACCOUNTS("Accounts", Icons.Rounded.AccountBalance),
-    MORE("More", Icons.Rounded.MoreHoriz)
+    HOME("PULSE", Icons.Rounded.SpaceDashboard),
+    ANALYSIS("INSIGHTS", Icons.Rounded.DonutLarge),
+    ACCOUNTS("VAULT", Icons.Rounded.CreditCard),
+    MORE("STUDIO", Icons.Rounded.GridView)
 }
 
 @Composable
@@ -643,47 +762,57 @@ fun RupeeOrbitBottomBar(
     onAddClick: () -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    Box(
+    // Signature RupeeOrbit Asymmetric Floating Dock: Detached Obsidian Capsule + Sculpted NeoPOP Squircle Action Button
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 18.dp),
-            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(20.dp),
             color = tokens.navBarBg,
-            shadowElevation = if (tokens.isDark) 0.dp else 8.dp,
-            border = BorderStroke(0.8.dp, tokens.cardBorder)
+            shadowElevation = if (tokens.isDark) 8.dp else 10.dp,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (tokens.isDark) tokens.cardBorder else tokens.cardBorder.copy(alpha = 0.22f)
+            )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BottomNavItem(MainTab.HOME, selectedTab == MainTab.HOME, Modifier.weight(1f)) { onSelectTab(MainTab.HOME) }
-                BottomNavItem(MainTab.ANALYSIS, selectedTab == MainTab.ANALYSIS, Modifier.weight(1f)) { onSelectTab(MainTab.ANALYSIS) }
-                Spacer(Modifier.width(64.dp))
-                BottomNavItem(MainTab.ACCOUNTS, selectedTab == MainTab.ACCOUNTS, Modifier.weight(1f)) { onSelectTab(MainTab.ACCOUNTS) }
-                BottomNavItem(MainTab.MORE, selectedTab == MainTab.MORE, Modifier.weight(1f)) { onSelectTab(MainTab.MORE) }
+                MainTab.entries.forEach { tab ->
+                    BottomNavItem(tab, selectedTab == tab, Modifier.weight(1f)) { onSelectTab(tab) }
+                }
             }
         }
 
-        // Clean Play Store flagship circular FAB
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .size(54.dp)
-                .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f))
-                .clip(CircleShape)
-                .background(tokens.fabBrush)
-                .border(3.dp, tokens.fabBorderColor, CircleShape)
-                .clickable(onClick = onAddClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add Transaction", tint = tokens.fabIconTint, modifier = Modifier.size(26.dp))
+        // Detached NeoPOP Squircle "+" Action Button with subtle tactile plinth
+        Box(modifier = Modifier.padding(bottom = 2.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .offset(x = 2.dp, y = 3.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(tokens.goldAccent.copy(alpha = if (tokens.isDark) 0.55f else 0.75f))
+            )
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(tokens.fabBrush)
+                    .border(1.dp, if (tokens.isDark) Color.White.copy(alpha = 0.2f) else tokens.cardBorder, RoundedCornerShape(16.dp))
+                    .clickable(onClick = onAddClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Add Transaction", tint = tokens.fabIconTint, modifier = Modifier.size(26.dp))
+            }
         }
     }
 }
@@ -696,21 +825,25 @@ private fun BottomNavItem(
     onClick: () -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    val color = if (selected) tokens.navActiveTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+    val activeBg = if (selected) tokens.goldAccent.copy(alpha = if (tokens.isDark) 0.14f else 0.15f) else Color.Transparent
+    val color = if (selected) tokens.navActiveTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(activeBg)
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(imageVector = tab.icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(2.dp))
+        Icon(imageVector = tab.icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = tab.label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = color
+            fontSize = 9.sp,
+            letterSpacing = 0.9.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+            color = color,
+            maxLines = 1
         )
     }
 }

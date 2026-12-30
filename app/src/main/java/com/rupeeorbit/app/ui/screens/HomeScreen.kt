@@ -1,10 +1,10 @@
 package com.rupeeorbit.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rupeeorbit.app.model.*
@@ -24,6 +26,10 @@ import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
 import com.rupeeorbit.app.ui.theme.OrbitColors
 import com.rupeeorbit.app.util.Formatters
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -51,17 +57,30 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var filterType by remember { mutableStateOf<TransactionType?>(null) }
 
-    val startOfMonth = Formatters.startOfMonth(System.currentTimeMillis())
+    val now = System.currentTimeMillis()
+    val monthHeader = remember { SimpleDateFormat("MMMM yyyy", Locale.US).format(Date(now)).uppercase() }
+    val startOfMonth = Formatters.startOfMonth(now)
     val monthTxns = remember(transactions) { transactions.filter { it.timestamp >= startOfMonth } }
     val monthExpense = remember(monthTxns) { monthTxns.filter { it.countsAsExpense }.sumOf { it.amount } }
     val monthIncome = remember(monthTxns) { monthTxns.filter { it.type == TransactionType.INCOME }.sumOf { it.amount } }
     val monthNet = monthIncome - monthExpense
+
+    val dayOfMonth = remember { Calendar.getInstance().get(Calendar.DAY_OF_MONTH).coerceAtLeast(1) }
+    val dailyBurn = monthExpense / dayOfMonth.toDouble()
 
     val activeLent = debts.filter { !it.isSettled && it.type == DebtType.LENT }.sumOf { it.amount }
     val activeBorrowed = debts.filter { !it.isSettled && it.type == DebtType.BORROWED }.sumOf { it.amount }
 
     val categoriesMap = remember(categories) { categories.associateBy { it.id } }
     val accountsMap = remember(accounts) { accounts.associateBy { it.id } }
+
+    // Top Spending Category Spotlight for the Bento Cockpit
+    val topCategory = remember(monthTxns, categoriesMap) {
+        monthTxns.filter { it.countsAsExpense }
+            .groupBy { it.categoryId }
+            .map { (cid, list) -> Pair(cid?.let { categoriesMap[it] }, list.sumOf { it.amount }) }
+            .maxByOrNull { it.second }
+    }
 
     val filteredTxns = remember(transactions, searchQuery, filterType) {
         transactions.filter { tx ->
@@ -80,85 +99,77 @@ fun HomeScreen(
                 catName.lowercase().contains(q) ||
                 accName.lowercase().contains(q)
             matchType && matchQuery
-        }.take(25)
+        }.take(35)
+    }
+
+    // Group transactions by Date for the editorial Ledger Feed
+    val groupedByDay = remember(filteredTxns) {
+        val todayKey = Formatters.dayKey(System.currentTimeMillis())
+        val yestKey = Formatters.dayKey(System.currentTimeMillis() - 86_400_000L)
+        filteredTxns.groupBy { Formatters.dayKey(it.timestamp) }.entries.map { (key, list) ->
+            val label = when (key) {
+                todayKey -> "TODAY"
+                yestKey -> "YESTERDAY"
+                else -> Formatters.dateShort(list.first().timestamp).uppercase()
+            }
+            val daySpend = list.filter { it.countsAsExpense }.sumOf { it.amount }
+            Triple(label, daySpend, list)
+        }
     }
 
     val budgetProgress = if (monthlyBudget > 0) (monthExpense / monthlyBudget).toFloat().coerceIn(0f, 1f) else 0f
     val budgetPct = if (monthlyBudget > 0) ((monthExpense / monthlyBudget) * 100).toInt() else 0
+    val budgetBarColor = when {
+        budgetPct >= 100 -> tokens.spendColor
+        budgetPct >= 80 -> tokens.goldAccent
+        else -> tokens.incomeColor
+    }
 
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 126.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Brand Header with 1-Tap Theme Switcher & Sync SMS
+        // 1. Editorial Masthead (CRED-inspired luxury header with RupeeOrbit identity)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "RUPEEORBIT",
+                        text = monthHeader,
                         style = MaterialTheme.typography.labelSmall,
-                        color = tokens.navActiveTint,
-                        letterSpacing = 1.6.sp
+                        letterSpacing = 2.2.sp,
+                        color = tokens.goldAccent
                     )
                     Text(
-                        text = "Overview",
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = "RupeeOrbit",
+                        style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PrivacyEyeButton(hidden = amountsHidden, onToggle = onToggleAmountsHidden)
-                    Surface(
-                        onClick = onVoiceAddClick,
-                        shape = CircleShape,
-                        color = tokens.cardBg,
-                        border = androidx.compose.foundation.BorderStroke(tokens.cardBorderWidth, tokens.cardBorder)
-                    ) {
-                        Icon(
-                            Icons.Rounded.Mic,
-                            contentDescription = "Voice Add Transaction",
-                            tint = tokens.spendColor,
-                            modifier = Modifier.padding(10.dp).size(20.dp)
-                        )
-                    }
-                    Surface(
-                        onClick = onCycleTheme,
-                        shape = CircleShape,
-                        color = tokens.cardBg,
-                        border = androidx.compose.foundation.BorderStroke(tokens.cardBorderWidth, tokens.cardBorder)
-                    ) {
-                        Icon(
-                            Icons.Rounded.Palette,
-                            contentDescription = "Switch Theme",
-                            tint = tokens.navActiveTint,
-                            modifier = Modifier.padding(10.dp).size(20.dp)
-                        )
-                    }
-                    Surface(
-                        onClick = onScanSmsClick,
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(Icons.Rounded.Sms, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                            Text("Sync SMS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary)
-                        }
-                    }
+                    HeaderSquareIcon(
+                        icon = Icons.Rounded.Mic,
+                        tint = tokens.goldAccent,
+                        desc = "Voice Log",
+                        onClick = onVoiceAddClick
+                    )
+                    HeaderSquareIcon(
+                        icon = Icons.Rounded.Palette,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        desc = "Switch Theme",
+                        onClick = onCycleTheme
+                    )
                 }
             }
         }
 
-        // Signature Gradient Hero Net Worth & Budget Card
+        // 2. Sculpted Monolith Spend & Budget Vault Card
         item {
             HeroBannerCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -167,81 +178,269 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "THIS MONTH CASHFLOW",
+                        text = "MONTHLY SPENDING",
                         style = MaterialTheme.typography.labelSmall,
-                        color = tokens.heroContentSecondary,
-                        letterSpacing = 1.sp
+                        letterSpacing = 2.sp,
+                        color = tokens.heroContentSecondary
                     )
                     Surface(
                         onClick = onOpenAnalysis,
-                        shape = RoundedCornerShape(14.dp),
-                        color = tokens.heroSubPillBg
+                        shape = RoundedCornerShape(8.dp),
+                        color = tokens.goldAccent.copy(alpha = 0.16f),
+                        border = BorderStroke(0.8.dp, tokens.goldAccent.copy(alpha = 0.45f))
                     ) {
                         Text(
-                            text = "Analysis →",
+                            text = "INSIGHTS →",
                             style = MaterialTheme.typography.labelSmall,
-                            color = tokens.heroContentPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            fontSize = 9.sp,
+                            letterSpacing = 1.4.sp,
+                            color = tokens.goldAccent,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = displayRupee(monthNet),
+                    text = displayRupee(monthExpense),
                     style = MaterialTheme.typography.headlineLarge,
-                    fontSize = 34.sp,
+                    fontSize = 36.sp,
+                    letterSpacing = (-1.2).sp,
                     color = tokens.heroContentPrimary
                 )
-                Spacer(Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(18.dp),
-                        color = tokens.heroSubPillBg
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("INCOME", style = MaterialTheme.typography.labelSmall, color = tokens.heroContentSecondary)
-                            Spacer(Modifier.height(2.dp))
-                            Text(if (amountsHidden) "₹ •••••" else "+${Formatters.rupee(monthIncome)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = tokens.heroContentPrimary)
-                        }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (amountsHidden) "Burn rate • ₹ •••/day" else "Burn rate • ${Formatters.rupee(dailyBurn)}/day",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.heroContentSecondary
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                // Segmented 12-Block NeoPOP Budget Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "BUDGET LIMIT",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.6.sp,
+                        color = tokens.heroContentSecondary
+                    )
+                    Text(
+                        text = if (amountsHidden) "••%  •  ₹ •••••" else "$budgetPct%  •  ${Formatters.rupee(monthlyBudget)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = budgetBarColor
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val totalBlocks = 16
+                    val filledBlocks = (budgetProgress * totalBlocks).toInt().coerceIn(0, totalBlocks)
+                    for (i in 0 until totalBlocks) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (i < filledBlocks) budgetBarColor else Color.White.copy(alpha = 0.12f))
+                        )
                     }
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(18.dp),
-                        color = tokens.heroSubPillBg
+                }
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                Spacer(Modifier.height(12.dp))
+
+                // Crisp 2-Column Inflow & Net Cashflow Ticker
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "INFLOW",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            letterSpacing = 1.5.sp,
+                            color = tokens.heroContentSecondary
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = if (amountsHidden) "₹ •••••" else "+${Formatters.rupee(monthIncome)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = tokens.incomeColor
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(28.dp)
+                            .background(Color.White.copy(alpha = 0.12f))
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f).padding(start = 16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("SPENDING", style = MaterialTheme.typography.labelSmall, color = tokens.heroContentSecondary)
-                            Spacer(Modifier.height(2.dp))
-                            Text(if (amountsHidden) "₹ •••••" else "-${Formatters.rupee(monthExpense)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = tokens.heroContentPrimary)
+                        Text(
+                            text = "NET CASHFLOW",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            letterSpacing = 1.5.sp,
+                            color = tokens.heroContentSecondary
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = displayRupee(monthNet),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (monthNet >= 0.0) tokens.heroContentPrimary else tokens.spendColor
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Asymmetric Bento Cockpit: Sync SMS + Top Spend Category Spotlight
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Left: Primary NeoPOP Sync SMS & Voice Action Stack
+                Column(
+                    modifier = Modifier.weight(1.05f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NeoPopButton(
+                        text = "SYNC SMS",
+                        icon = Icons.Rounded.Sms,
+                        onClick = onScanSmsClick,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    SoftCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 12.dp,
+                        onClick = onOpenAccounts
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.CreditCard, null, tint = tokens.goldAccent, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "${accounts.size} Vault Accounts",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Icon(Icons.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Monthly Budget", style = MaterialTheme.typography.labelMedium, color = tokens.heroContentSecondary)
-                    Text(if (amountsHidden) "••% of ₹ •••••" else "$budgetPct% of ${Formatters.rupee(monthlyBudget)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, color = tokens.heroContentPrimary)
+
+                // Right: Top Spending Category Spotlight Card
+                SoftCard(
+                    modifier = Modifier.weight(0.95f),
+                    cornerRadius = 12.dp,
+                    onClick = onOpenAnalysis
+                ) {
+                    val topCat = topCategory?.first
+                    val topAmt = topCategory?.second ?: 0.0
+                    val topPct = if (monthExpense > 0.0) ((topAmt / monthExpense) * 100).toInt() else 0
+                    val topColor = topCat?.let { Color(it.colorHex) } ?: tokens.goldAccent
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "TOP SPEND",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                letterSpacing = 1.4.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(topColor.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    categoryIcon(topCat?.iconKey ?: "category"),
+                                    null,
+                                    tint = topColor,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = topCat?.name ?: "No spend yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (topAmt > 0.0) "${displayCompactRupee(topAmt)} • $topPct%" else "Start tracking",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = topColor
+                        )
+                    }
                 }
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { budgetProgress },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = tokens.heroContentPrimary,
-                    trackColor = tokens.heroSubPillBg
+            }
+        }
+
+        // 4. Compact Debts & Scheduled EMIs Strip
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CompactBentoPill(
+                    label = "DEBTS",
+                    value = "Get ${displayCompactRupee(activeLent)} · Owe ${displayCompactRupee(activeBorrowed)}",
+                    icon = Icons.Rounded.Handshake,
+                    tint = tokens.goldAccent,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenDebtsInMore
+                )
+                CompactBentoPill(
+                    label = "AUTO EMIs",
+                    value = "Scheduled Rules",
+                    icon = Icons.Rounded.EventRepeat,
+                    tint = OrbitColors.TransferBlue,
+                    modifier = Modifier.weight(0.72f),
+                    onClick = onOpenScheduledInMore
                 )
             }
         }
 
-        // Duplicate Review Banner (shows whenever SMS + CSV/Manual potential duplicates exist)
+        // 5. High-Contrast Duplicate Review Alert Strip
         if (duplicateCount > 0) {
             item {
                 SoftCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp,
+                    cornerRadius = 12.dp,
+                    containerColor = tokens.goldAccent.copy(alpha = if (tokens.isDark) 0.12f else 0.16f),
                     onClick = onOpenDuplicatesInMore
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -250,126 +449,133 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(OrbitColors.AmberGold.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.MergeType, null, tint = OrbitColors.AmberGold, modifier = Modifier.size(20.dp))
-                            }
+                            Icon(Icons.Rounded.CallMerge, null, tint = tokens.goldAccent, modifier = Modifier.size(20.dp))
                             Column {
                                 Text(
-                                    "$duplicateCount Possible Duplicate${if (duplicateCount == 1) "" else "s"} Found",
+                                    text = "$duplicateCount Potential Duplicate${if (duplicateCount == 1) "" else "s"}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "Tap to review & confirm merge (SMS / CSV)",
+                                    text = "Tap to 1-click merge SMS & statement entries",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Text("Review →", style = MaterialTheme.typography.labelMedium, color = OrbitColors.AmberGold)
+                        Text("MERGE →", style = MaterialTheme.typography.labelSmall, color = tokens.goldAccent)
                     }
                 }
             }
         }
 
-        // Quick Debts & EMIs Bento Row (Account balances live exclusively in Accounts tab)
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftCard(modifier = Modifier.weight(1f), cornerRadius = 20.dp, onClick = onOpenDebtsInMore) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.Handshake, null, tint = OrbitColors.AmberGold, modifier = Modifier.size(18.dp))
-                            Text("Debts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text("Get ${displayCompactRupee(activeLent)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = tokens.incomeColor)
-                        Text("Owe ${displayCompactRupee(activeBorrowed)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = tokens.spendColor)
-                    }
-                }
-                SoftCard(modifier = Modifier.weight(1f), cornerRadius = 20.dp, onClick = onOpenScheduledInMore) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.EventRepeat, null, tint = OrbitColors.TransferBlue, modifier = Modifier.size(18.dp))
-                            Text("Scheduled EMIs", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text("Auto-Record", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Monthly EMIs & SIPs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-
-        // Search & Filter Bar
+        // 6. Ledger Header + Sharp Search + Filter Chips
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Recent Activity", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                    Text("${filteredTxns.size} items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                SectionOverline(
+                    text = "ACTIVITY LEDGER",
+                    trailing = {
+                        Text(
+                            text = "${filteredTxns.size} ENTRIES",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search merchant, category, account...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    placeholder = { Text("Search merchant, comment, account...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(19.dp)) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Close, null) }
+                            IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp)) }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { focusState ->
                             if (focusState.isFocused) {
-                                coroutineScope.launch { listState.animateScrollToItem(3) }
+                                coroutineScope.launch { listState.animateScrollToItem(4) }
                             }
                         },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = tokens.cardBg,
                         unfocusedContainerColor = tokens.cardBg,
-                        unfocusedBorderColor = tokens.cardBorder,
-                        focusedBorderColor = tokens.navActiveTint
+                        unfocusedBorderColor = tokens.cardBorder.copy(alpha = if (tokens.isDark) 1f else 0.25f),
+                        focusedBorderColor = tokens.goldAccent
                     )
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filterType == null, onClick = { filterType = null }, label = { Text("All") })
-                    FilterChip(selected = filterType == TransactionType.EXPENSE, onClick = { filterType = TransactionType.EXPENSE }, label = { Text("Spending") })
-                    FilterChip(selected = filterType == TransactionType.INCOME, onClick = { filterType = TransactionType.INCOME }, label = { Text("Income") })
-                    FilterChip(selected = filterType == TransactionType.TRANSFER, onClick = { filterType = TransactionType.TRANSFER }, label = { Text("Transfer") })
-                }
+                PillSegmentedControl(
+                    options = listOf("All", "Spend", "Income", "Transfer"),
+                    selectedIndex = when (filterType) {
+                        null -> 0
+                        TransactionType.EXPENSE -> 1
+                        TransactionType.INCOME -> 2
+                        TransactionType.TRANSFER -> 3
+                    },
+                    onSelect = { idx ->
+                        filterType = when (idx) {
+                            1 -> TransactionType.EXPENSE
+                            2 -> TransactionType.INCOME
+                            3 -> TransactionType.TRANSFER
+                            else -> null
+                        }
+                    }
+                )
             }
         }
 
-        // Transactions List
-        item {
-            SoftCard(modifier = Modifier.fillMaxWidth()) {
-                if (filteredTxns.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                        Text("No matching transactions. Tap + to add.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // 7. Date-Grouped Editorial Ledger Cards (with Daily Spend Subtotals!)
+        if (groupedByDay.isEmpty()) {
+            item {
+                SoftCard(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
+                        Text("No matching transactions. Tap + to record.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                } else {
-                    filteredTxns.forEachIndexed { idx, tx ->
-                        TransactionRowItem(
-                            tx = tx,
-                            category = tx.categoryId?.let { categoriesMap[it] },
-                            account = accountsMap[tx.accountId],
-                            toAccount = tx.toAccountId?.let { accountsMap[it] },
-                            onClick = { onEditTransaction(tx) }
-                        )
-                        if (idx < filteredTxns.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = tokens.cardBorder.copy(alpha = 0.4f)
+                }
+            }
+        } else {
+            groupedByDay.forEach { (dateLabel, daySpend, dayTxns) ->
+                item(key = "day_$dateLabel") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = dateLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.8.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (daySpend > 0.0) {
+                                Text(
+                                    text = if (amountsHidden) "₹ ••••" else "-${Formatters.rupee(daySpend)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.spendColor
+                                )
+                            }
+                        }
+                        SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+                            dayTxns.forEachIndexed { idx, tx ->
+                                TransactionRowItem(
+                                    tx = tx,
+                                    category = tx.categoryId?.let { categoriesMap[it] },
+                                    account = accountsMap[tx.accountId],
+                                    toAccount = tx.toAccountId?.let { accountsMap[it] },
+                                    onClick = { onEditTransaction(tx) }
+                                )
+                                if (idx < dayTxns.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = tokens.cardBorder.copy(alpha = if (tokens.isDark) 0.55f else 0.14f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -379,29 +585,57 @@ fun HomeScreen(
 }
 
 @Composable
-private fun MiniSummaryPill(
-    label: String,
-    value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun HeaderSquareIcon(
+    icon: ImageVector,
     tint: Color,
+    desc: String,
     onClick: () -> Unit
 ) {
-    SoftCard(cornerRadius = 20.dp, onClick = onClick) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+    val tokens = LocalOrbitTokens.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(11.dp),
+        color = tokens.cardBg,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorder.copy(alpha = if (tokens.isDark) 1f else 0.22f))
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = desc,
+            tint = tint,
+            modifier = Modifier.padding(9.dp).size(19.dp)
+        )
+    }
+}
+
+@Composable
+private fun CompactBentoPill(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    SoftCard(modifier = modifier, cornerRadius = 12.dp, onClick = onClick) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(15.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.4.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Column {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
-            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

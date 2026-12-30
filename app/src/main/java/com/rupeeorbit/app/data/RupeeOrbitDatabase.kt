@@ -8,7 +8,7 @@ import com.rupeeorbit.app.model.*
 import java.util.Calendar
 
 class RupeeOrbitDatabase(context: Context) :
-    SQLiteOpenHelper(context, "rupee_orbit.db", null, 7) {
+    SQLiteOpenHelper(context, "rupee_orbit.db", null, 8) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -195,6 +195,9 @@ class RupeeOrbitDatabase(context: Context) :
                 }
             }
         }
+        if (oldVersion < 8) {
+            putSettingRaw(db, "theme_style", "OBSIDIAN_PRO")
+        }
     }
 
     private fun seedInitialData(db: SQLiteDatabase) {
@@ -212,7 +215,7 @@ class RupeeOrbitDatabase(context: Context) :
 
         // Default settings
         putSettingRaw(db, "monthly_budget", "45000.0")
-        putSettingRaw(db, "theme_style", "PURE_PEARL")
+        putSettingRaw(db, "theme_style", "OBSIDIAN_PRO")
     }
 
     private fun insertAccountRaw(db: SQLiteDatabase, account: Account): Long {

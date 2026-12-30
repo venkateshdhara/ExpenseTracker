@@ -297,7 +297,7 @@ object SmsParser {
                 "Travelling" to listOf("uber", "ola", "rapido", "irctc", "indian railways", "indigo", "air india", "makemytrip", "redbus", "metro", "petrol", "fuel", "hpcl", "bpcl", "iocl", "fastag", "toll", "parkplus"),
                 "Investments" to listOf("zerodha", "groww", "upstox", "mutual fund", "sip", "nps", "ppf", "kuvera", "coin", "stocks", "demat", "indmoney", "indstocks"),
                 "Food & Dining" to listOf("swiggy", "zomato", "dominos", "pizza", "kfc", "mcdonald", "mcdonalds", "starbucks", "cafe", "coffee", "restaurant", "biryani", "hotel", "dining", "burger", "bakery", "tiffin", "tiffins", "food court", "tea point", "mithai", "momo"),
-                "Groceries" to listOf("dmart", "bigbasket", "blinkit", "zepto", "instamart", "reliance fresh", "supermarket", "grocery", "groceries", "kirana", "more retail", "vegetables", "chicken centre", "sids farm"),
+                "Groceries" to listOf("dmart", "bigbasket", "blinkit", "zepto", "instamart", "reliance fresh", "supermarket", "supermart", "grocery", "groceries", "kirana", "more retail", "vegetables", "vegetable", "fruits", "fruit", "milk", "dairy", "eggs", "chicken", "mutton", "fish", "meat", "paneer", "chicken centre", "sids farm"),
                 "Entertainment" to listOf("pvr", "inox", "bookmyshow", "book my show", "netflix", "spotify", "prime video", "hotstar", "youtube", "cinema", "movie", "movies"),
                 "Personal Care" to listOf("salon", "nykaa", "urban company", "spa", "grooming", "skincare"),
                 "Education" to listOf("school", "college", "tuition", "udemy", "coursera", "byjus", "unacademy", "books", "exam fee", "school fee", "tuition fee"),

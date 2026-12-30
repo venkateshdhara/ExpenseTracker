@@ -11,8 +11,8 @@ android {
         applicationId = "com.rupeeorbit.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "Beta 1.0"
+        versionCode = 2
+        versionName = "Beta 1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -50,6 +50,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

@@ -9,7 +9,9 @@ import com.rupeeorbit.app.data.DuplicateCandidate
 import com.rupeeorbit.app.data.GoogleDriveApiClient
 import com.rupeeorbit.app.data.RupeeOrbitRepository
 import com.rupeeorbit.app.model.*
+import com.rupeeorbit.app.ocr.UpiScreenshotOcr
 import com.rupeeorbit.app.sms.SmsInboxScanner
+import com.rupeeorbit.app.voice.VoiceParsedTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -190,6 +192,36 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
             showMessage("Auto-logged ₹${tx.amount.toLong()} • ${tx.title}")
         } else {
             showMessage("Could not parse or duplicate SMS detected")
+        }
+    }
+
+    fun scanUpiScreenshot(
+        imageUri: Uri,
+        onParsed: (VoiceParsedTransaction) -> Unit
+    ) {
+        if (_busyMessage.value != null) return
+        viewModelScope.launch {
+            _busyMessage.value = "Scanning payment screenshot..."
+            val outcome = runCatching {
+                UpiScreenshotOcr.scanAndParse(
+                    context = getApplication(),
+                    imageUri = imageUri,
+                    accounts = accounts.value,
+                    categories = categories.value,
+                    lookupLearnedCategory = { merchant, type -> repo.lookupMerchantCategory(merchant, type) }
+                )
+            }
+            _busyMessage.value = null
+            outcome.onSuccess { result ->
+                onParsed(result.prefill)
+                val amtStr = result.prefill.amount?.let {
+                    if (it == it.toLong().toDouble()) " ₹${it.toLong()}" else " ₹${"%.2f".format(it)}"
+                }.orEmpty()
+                showMessage("Scanned ${result.appSource.label}: ${result.prefill.title}$amtStr — review & Save")
+            }.onFailure { err ->
+                android.util.Log.e("RupeeOrbitOCR", "Screenshot OCR failed", err)
+                showMessage("Could not scan screenshot: ${err.localizedMessage ?: "Unsupported image"}")
+            }
         }
     }
 

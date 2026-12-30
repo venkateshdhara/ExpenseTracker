@@ -50,7 +50,7 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
     private val _categoryBudgets = MutableStateFlow<Map<Long, Double>>(emptyMap())
     val categoryBudgets: StateFlow<Map<Long, Double>> = _categoryBudgets.asStateFlow()
 
-    private val _themeStyle = MutableStateFlow("PURE_PEARL")
+    private val _themeStyle = MutableStateFlow("OBSIDIAN_PRO")
     val themeStyle: StateFlow<String> = _themeStyle.asStateFlow()
 
     private val _googleAccountEmail = MutableStateFlow("")
@@ -97,7 +97,7 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
         _scheduled.value = db.getAllScheduledTransactions()
         _monthlyBudget.value = db.getSetting("monthly_budget", "45000.0").toDoubleOrNull() ?: 45000.0
         _categoryBudgets.value = parseCategoryBudgets(db.getSetting("category_budgets", "{}"))
-        _themeStyle.value = db.getSetting("theme_style", "PURE_PEARL")
+        _themeStyle.value = db.getSetting("theme_style", "OBSIDIAN_PRO")
         _googleAccountEmail.value = db.getSetting("google_email", "")
         _lastBackupTime.value = db.getSetting("last_backup_time", "Not backed up yet")
         _backupFileUri.value = db.getSetting("backup_file_uri", "")

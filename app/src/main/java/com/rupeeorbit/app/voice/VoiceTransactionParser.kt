@@ -9,7 +9,10 @@ data class VoiceParsedTransaction(
     val note: String,
     val categoryId: Long?,
     val accountId: Long?,
-    val toAccountId: Long? = null
+    val toAccountId: Long? = null,
+    val timestamp: Long? = null,
+    val comment: String = "",
+    val sourceLabel: String? = null
 )
 
 object VoiceTransactionParser {

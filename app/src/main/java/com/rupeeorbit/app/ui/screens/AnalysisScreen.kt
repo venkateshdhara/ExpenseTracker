@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.ui.components.*
 import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
@@ -195,27 +196,35 @@ fun AnalysisScreen(
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header + Export CSV Button
+        // Editorial Masthead + Export CSV Button
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Analysis", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "FINANCIAL INSIGHTS",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 2.sp,
+                        color = tokens.goldAccent
+                    )
+                    Text("Insights", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PrivacyEyeButton(hidden = amountsHidden, onToggle = onToggleAmountsHidden)
                     Surface(
                         onClick = onExportCsvClick,
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(10.dp),
                         color = tokens.cardBg,
                         border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorder)
                     ) {
                         Icon(
                             Icons.Rounded.Download,
                             contentDescription = "Export CSV",
-                            tint = tokens.navActiveTint,
-                            modifier = Modifier.padding(11.dp).size(20.dp)
+                            tint = tokens.goldAccent,
+                            modifier = Modifier.padding(10.dp).size(19.dp)
                         )
                     }
                 }
@@ -304,37 +313,61 @@ fun AnalysisScreen(
             }
         }
 
-        // SPENDING / INCOME + Net Balance Hero Banner
+        // SPENDING / INCOME + Net Balance Sculpted Monolith with Delta Pill
         item {
-            HeroBannerCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text("SPENDING", style = MaterialTheme.typography.labelMedium, color = tokens.heroContentSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(displayRupee(totalSpending), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = tokens.heroContentPrimary)
+            val spendDeltaPct = if (prevSpending > 0.0) (((totalSpending - prevSpending) / prevSpending) * 100.0).roundToInt() else null
+            HeroBannerCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("TOTAL SPENT", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.6.sp, color = tokens.heroContentSecondary)
+                        Text(
+                            text = displayRupee(totalSpending),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                            color = tokens.heroContentPrimary
+                        )
+                        if (spendDeltaPct != null && selectedRange != AnalysisRange.CUSTOM) {
+                            val up = spendDeltaPct > 0
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = (if (up) Color(0xFFFF3B30) else Color(0xFF00D084)).copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "${if (up) "▲ +" else "▼ "}${spendDeltaPct}% vs prev",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (up) Color(0xFFFF6961) else Color(0xFF00D084),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("INCOME", style = MaterialTheme.typography.labelMedium, color = tokens.heroContentSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(displayRupee(totalIncome), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = tokens.heroContentPrimary)
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("TOTAL EARNED", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.6.sp, color = tokens.heroContentSecondary)
+                        Text(
+                            text = displayRupee(totalIncome),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                            color = tokens.incomeColor
+                        )
                     }
                 }
                 Spacer(Modifier.height(14.dp))
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = tokens.heroSubPillBg
+                    shape = RoundedCornerShape(10.dp),
+                    color = tokens.heroSubPillBg,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Net Balance", style = MaterialTheme.typography.bodyMedium, color = tokens.heroContentSecondary)
+                        Text("NET CASHFLOW", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.6.sp, color = tokens.heroContentSecondary)
                         Text(
                             text = displayRupee(netBalance),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
-                            color = tokens.heroContentPrimary
+                            color = if (netBalance < 0.0) Color(0xFFFF3B30) else tokens.incomeColor
                         )
                     }
                 }
@@ -376,8 +409,18 @@ fun AnalysisScreen(
         // Categories Pie Chart Card
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Categories", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                SectionOverline(
+                    text = "CATEGORIES",
+                    trailing = if (catBreakdowns.isNotEmpty()) ({
+                        Text(
+                            text = "${catBreakdowns.size} ACTIVE",
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }) else null
+                )
+                SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -397,6 +440,25 @@ fun AnalysisScreen(
                                 modifier = Modifier.padding(vertical = 22.dp)
                             )
                         } else {
+                            // Stacked Multi-Color Category Proportion Ribbon
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                catGrouped.take(8).forEach { slice ->
+                                    val w = (slice.percent / 100f).coerceAtLeast(0.03f)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(w)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(slice.color)
+                                    )
+                                }
+                            }
                             CategoryDonutChart(
                                 slices = catGrouped,
                                 centerTitle = if (categoryTab == 0) "Spent" else "Income",
@@ -478,21 +540,18 @@ fun AnalysisScreen(
         // Merchants Breakdown Card (Tap any merchant to inspect all its transactions!)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Merchants", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                    if (merchantBreakdowns.isNotEmpty()) {
+                SectionOverline(
+                    text = "TOP MERCHANTS",
+                    trailing = if (merchantBreakdowns.isNotEmpty()) ({
                         Text(
-                            text = "${merchantBreakdowns.size} merchant${if (merchantBreakdowns.size == 1) "" else "s"}",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "${merchantBreakdowns.size} MERCHANT${if (merchantBreakdowns.size == 1) "" else "S"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                }
-                SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    }) else null
+                )
+                SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -517,13 +576,19 @@ fun AnalysisScreen(
                         } else {
                             val visibleMerchants = if (showAllMerchants) merchantBreakdowns else merchantBreakdowns.take(8)
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                visibleMerchants.forEach { merchant ->
+                                visibleMerchants.forEachIndexed { mIdx, merchant ->
                                     val txCount = merchant.transactions.size
-                                    val initial = merchant.name.firstOrNull()?.uppercaseChar()?.toString() ?: "M"
+                                    val badgeText = if (mIdx < 3) "#${mIdx + 1}" else (merchant.name.firstOrNull()?.uppercaseChar()?.toString() ?: "M")
+                                    val badgeColor = when (mIdx) {
+                                        0 -> tokens.goldAccent
+                                        1 -> Color(0xFFC4C7D0)
+                                        2 -> Color(0xFFCD8B5B)
+                                        else -> merchant.color
+                                    }
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { selectedMerchantBreakdown = merchant }
                                             .padding(horizontal = 4.dp, vertical = 6.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -540,16 +605,16 @@ fun AnalysisScreen(
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(30.dp)
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .background(merchant.color.copy(alpha = 0.16f)),
+                                                        .size(32.dp)
+                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .background(badgeColor.copy(alpha = 0.16f)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
-                                                        text = initial,
-                                                        style = MaterialTheme.typography.titleSmall,
+                                                        text = badgeText,
+                                                        style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.Black,
-                                                        color = merchant.color
+                                                        color = badgeColor
                                                     )
                                                 }
                                                 Column(modifier = Modifier.weight(1f)) {
@@ -604,25 +669,23 @@ fun AnalysisScreen(
         // Trends Day-Wise Card (Interactive Curve / Bar Chart with Touch Scrubbing!)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Trends", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = !trendAsBars,
-                            onClick = { trendAsBars = false },
-                            label = { Text("Curve") }
-                        )
-                        FilterChip(
-                            selected = trendAsBars,
-                            onClick = { trendAsBars = true },
-                            label = { Text("Bars") }
-                        )
+                SectionOverline(
+                    text = "CASHFLOW TRENDS",
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = !trendAsBars,
+                                onClick = { trendAsBars = false },
+                                label = { Text("Curve") }
+                            )
+                            FilterChip(
+                                selected = trendAsBars,
+                                onClick = { trendAsBars = true },
+                                label = { Text("Bars") }
+                            )
+                        }
                     }
-                }
+                )
                 SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -657,7 +720,7 @@ fun AnalysisScreen(
         // Payment Modes
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Payment modes", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                SectionOverline(text = "PAYMENT MODES")
                 SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         PillSegmentedControl(
@@ -701,7 +764,7 @@ fun AnalysisScreen(
         // Stats (AVERAGE SPENDING & AVERAGE INCOME)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Stats", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                SectionOverline(text = "VELOCITY METRICS")
                 SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

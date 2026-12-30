@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rupeeorbit.app.ui.components.HeroBannerCard
+import com.rupeeorbit.app.ui.components.NeoPopButton
 import com.rupeeorbit.app.ui.components.SoftCard
 import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
 
@@ -60,25 +62,37 @@ fun GoogleSignInGateScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(84.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF0EA5E9))
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        modifier = Modifier.size(82.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = tokens.cardBg,
+                        border = BorderStroke(1.2.dp, tokens.goldAccent.copy(alpha = 0.65f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = "RupeeOrbit",
-                            tint = Color.White,
-                            modifier = Modifier.size(42.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF1C1C22), Color(0xFF101014))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = "RupeeOrbit",
+                                tint = tokens.goldAccent,
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
                     }
 
+                    Text(
+                        text = "PRIVATE WEALTH LEDGER",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 2.4.sp,
+                        color = tokens.goldAccent
+                    )
                     Text(
                         text = "RupeeOrbit",
                         style = MaterialTheme.typography.headlineLarge,
@@ -86,7 +100,7 @@ fun GoogleSignInGateScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Sign in with your Google account to get started with private expense tracking & automatic Google Drive backup.",
+                        text = "Sign in with Google to activate your private wealth vault and automatic daily Drive backups.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -127,50 +141,18 @@ fun GoogleSignInGateScreen(
 
                 Spacer(Modifier.height(28.dp))
 
-                // Primary Google Sign-In CTA
+                // Primary NeoPOP Google Sign-In CTA
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
+                    NeoPopButton(
+                        text = "CONTINUE WITH GOOGLE",
                         onClick = onSignInWithGoogle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        shadowElevation = 6.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "G",
-                                        color = Color(0xFF4285F4),
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 16.sp
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = "Sign in with Google",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    }
+                        icon = Icons.Rounded.VerifiedUser,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     Text(
                         text = "Required to link your personal Google Drive backup folder.",

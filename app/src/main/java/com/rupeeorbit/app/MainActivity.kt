@@ -49,17 +49,92 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private val pendingSharedImageUri = mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        extractSharedImageUri(intent)?.let { pendingSharedImageUri.value = it }
         setContent {
-            RupeeOrbitRoot()
+            RupeeOrbitRoot(
+                sharedImageUri = pendingSharedImageUri.value,
+                onConsumeSharedImage = { pendingSharedImageUri.value = null }
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedImageUri(intent)?.let { pendingSharedImageUri.value = it }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSharedImageUri(intent: Intent?): Uri? {
+        if (intent == null) return null
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
+
+        // Collect every candidate URI across EXTRA_STREAM (single/multiple), all ClipData items, and intent.data.
+        // Many UPI apps (BHIM, Paytm, PhonePe, GPay) attach promotional text alongside the image URI,
+        // placing text at ClipData[0] and the image URI at ClipData[1] or in EXTRA_STREAM with MIME "*/*".
+        val candidates = mutableListOf<Uri>()
+        if (action == Intent.ACTION_SEND) {
+            val streamUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (streamUri != null) candidates.add(streamUri)
+        } else {
+            val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+            }
+            if (list != null) candidates.addAll(list)
+        }
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { if (it !in candidates) candidates.add(it) }
+            }
+        }
+        intent.data?.let { if (it !in candidates) candidates.add(it) }
+
+        if (candidates.isEmpty()) return null
+
+        // Pick the first candidate whose MIME type is image/* (or unknown/stream) rather than non-image files
+        val chosen = candidates.firstOrNull { uri ->
+            val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+            mime == null || mime.startsWith("image/") || mime == "application/octet-stream"
+        } ?: return null
+
+        // Copy shared content URI into private cache immediately while the transient share grant is active!
+        return cacheSharedImageCopy(chosen) ?: chosen
+    }
+
+    private fun cacheSharedImageCopy(uri: Uri): Uri? {
+        if (uri.scheme == "file") return uri
+        return runCatching {
+            // Clean up any older cached share copies so cache never accumulates
+            cacheDir.listFiles { f -> f.name.startsWith("shared_upi_") }?.forEach { it.delete() }
+            val dest = java.io.File(cacheDir, "shared_upi_${System.currentTimeMillis()}.img")
+            contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            if (dest.length() > 0L) Uri.fromFile(dest) else null
+        }.onFailure { err ->
+            android.util.Log.w("RupeeOrbitOCR", "Could not cache shared URI $uri: ${err.message}")
+        }.getOrNull()
     }
 }
 
 @Composable
-fun RupeeOrbitRoot(vm: RupeeOrbitViewModel = viewModel()) {
+fun RupeeOrbitRoot(
+    vm: RupeeOrbitViewModel = viewModel(),
+    sharedImageUri: Uri? = null,
+    onConsumeSharedImage: () -> Unit = {}
+) {
     val context = LocalContext.current
     val accounts by vm.accounts.collectAsState()
     val categories by vm.categories.collectAsState()
@@ -158,6 +233,35 @@ fun RupeeOrbitRoot(vm: RupeeOrbitViewModel = viewModel()) {
 
     val launchVoiceEntry: () -> Unit = {
         showVoiceSheet = true
+    }
+
+    val handleScreenshotUri: (Uri) -> Unit = { uri ->
+        vm.scanUpiScreenshot(uri) { parsed ->
+            editingTx = null
+            voicePrefill = parsed
+            initialAddType = parsed.type
+            initialToAccountId = parsed.toAccountId
+            initialAddTitle = parsed.title
+            showVoiceSheet = false
+            showAddSheet = true
+        }
+    }
+
+    val screenshotPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri -> uri?.let { handleScreenshotUri(it) } }
+
+    val triggerScreenshotScan: () -> Unit = {
+        screenshotPickerLauncher.launch("image/*")
+    }
+
+    // Automatically scan any payment screenshot shared from PhonePe, GPay, BHIM, Paytm, or Gallery!
+    LaunchedEffect(sharedImageUri, googleEmail, hasSeenOnboarding) {
+        if (sharedImageUri != null && googleEmail.isNotBlank() && hasSeenOnboarding) {
+            val target = sharedImageUri
+            onConsumeSharedImage()
+            handleScreenshotUri(target)
+        }
     }
 
     var hasSmsPermission by remember {
@@ -517,6 +621,7 @@ fun RupeeOrbitRoot(vm: RupeeOrbitViewModel = viewModel()) {
                             onSimulateBankSms = { sender, body -> vm.simulateBankSms(sender, body) },
                             onExportCsv = triggerExportCsv,
                             onImportCsv = triggerImportCsv,
+                            onScanScreenshot = triggerScreenshotScan,
                             onBackupGoogleDrive = triggerDriveBackup,
                             onRestoreGoogleDrive = triggerDriveRestore,
                             onOpenFeatureGuide = { showGuideManually = true },
@@ -555,6 +660,10 @@ fun RupeeOrbitRoot(vm: RupeeOrbitViewModel = viewModel()) {
                     onVoiceRecordClick = {
                         showAddSheet = false
                         showVoiceSheet = true
+                    },
+                    onScanScreenshotClick = {
+                        showAddSheet = false
+                        triggerScreenshotScan()
                     },
                     onDismiss = { showAddSheet = false; editingTx = null; voicePrefill = null; initialToAccountId = null; initialAddTitle = "" },
                     onSave = { tx ->

@@ -1,6 +1,7 @@
 package com.rupeeorbit.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,12 +22,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.ui.components.*
 import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
@@ -76,143 +83,321 @@ fun AccountsScreen(
         val liquidAssets = accounts.filter { it.type != AccountType.CREDIT_CARD && it.type != AccountType.LOAN }.sumOf { it.balance }
         val liabilities = accounts.filter { it.type == AccountType.CREDIT_CARD || it.type == AccountType.LOAN }.sumOf { it.balance }
         val netTotal = liquidAssets - liabilities
+        val creditCards = accounts.filter { it.type == AccountType.CREDIT_CARD }
+        val bankAccounts = accounts.filter { it.type == AccountType.BANK }
+        val loanAccounts = accounts.filter { it.type == AccountType.LOAN }
+        val walletAccounts = accounts.filter { it.type == AccountType.WALLET }
+        val cashAccounts = accounts.filter { it.type == AccountType.CASH }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 116.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // 1. Editorial Vault Masthead
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Accounts", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
-                        PrivacyEyeButton(hidden = amountsHidden, onToggle = onToggleAmountsHidden)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "PORTFOLIO VAULT",
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 2.sp,
+                            color = tokens.goldAccent
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Vault", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+                            PrivacyEyeButton(hidden = amountsHidden, onToggle = onToggleAmountsHidden)
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             onClick = onTransferClick,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = tokens.cardBg,
                             border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorder)
                         ) {
-                            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.SwapHoriz, null, tint = tokens.accentColor, modifier = Modifier.size(16.dp))
-                                Text("Transfer", style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.SwapHoriz, null, tint = tokens.goldAccent, modifier = Modifier.size(16.dp))
+                                Text("TRANSFER", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                         Surface(
                             onClick = { editingAccount = null; showAddDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primary
+                            shape = RoundedCornerShape(10.dp),
+                            color = tokens.pillActiveBg,
+                            border = BorderStroke(1.dp, tokens.goldAccent.copy(alpha = 0.35f))
                         ) {
-                            Row(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                                Text("Add", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Net Worth Overview Card
-            item {
-                HeroBannerCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("NET ACCOUNT VALUE", style = MaterialTheme.typography.labelSmall, color = tokens.heroContentSecondary)
-                    Spacer(Modifier.height(4.dp))
-                    val netColor = if (netTotal < 0.0) Color(0xFFFF3B30) else tokens.heroContentPrimary
-                    Text(displayRupee(netTotal), style = MaterialTheme.typography.headlineLarge, color = netColor)
-                    Spacer(Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = tokens.heroSubPillBg) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text("TOTAL ASSETS", style = MaterialTheme.typography.labelSmall, color = tokens.heroContentSecondary)
-                                Text(displayRupee(liquidAssets), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tokens.heroContentPrimary)
-                            }
-                        }
-                        Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = tokens.heroSubPillBg) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text("CARDS & LOANS", style = MaterialTheme.typography.labelSmall, color = tokens.heroContentSecondary)
-                                Text(displayRupee(liabilities), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tokens.heroContentPrimary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // All 4 Account Categories: Bank Accounts, Credit Cards, Wallets, Cash
-            AccountType.entries.forEach { accType ->
-                val group = accounts.filter { it.type == accType }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(accType.label, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                                IconButton(
-                                    onClick = {
-                                        editingAccount = Account(name = "", type = accType, balance = 0.0)
-                                        showAddDialog = true
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(Icons.Rounded.AddCircleOutline, contentDescription = "Add ${accType.label}", tint = tokens.navActiveTint, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            val groupSum = group.sumOf { it.balance }
-                            val isLiability = accType == AccountType.LOAN || accType == AccountType.CREDIT_CARD
-                            val headerColor = if (isLiability) {
-                                if (groupSum > 0.0) tokens.spendColor else tokens.incomeColor
-                            } else {
-                                if (groupSum < 0.0) tokens.spendColor else tokens.incomeColor
-                            }
-                            Text(
-                                text = displayRupee(groupSum),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = headerColor
-                            )
-                        }
-                        if (group.isEmpty()) {
-                            SoftCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 16.dp,
-                                onClick = { editingAccount = Account(name = "", type = accType, balance = 0.0); showAddDialog = true }
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    "+ Add ${accType.label.removeSuffix("s")}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(16.dp)
+                                Icon(Icons.Rounded.Add, null, tint = tokens.pillActiveText, modifier = Modifier.size(16.dp))
+                                Text("ADD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = tokens.pillActiveText)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Sculpted Net Account Value Monolith with Asset vs Liability Ratio Bar
+            item {
+                HeroBannerCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("NET PORTFOLIO VALUE", style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp, color = tokens.heroContentSecondary)
+                        Text(
+                            text = "${accounts.size} ACCOUNTS",
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.2.sp,
+                            color = tokens.goldAccent
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    val netColor = if (netTotal < 0.0) Color(0xFFFF3B30) else tokens.heroContentPrimary
+                    Text(
+                        text = displayRupee(netTotal),
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 34.sp),
+                        fontWeight = FontWeight.Black,
+                        color = netColor
+                    )
+                    Spacer(Modifier.height(14.dp))
+
+                    // Segmented Asset vs Liability Proportion Bar
+                    val absAssets = liquidAssets.coerceAtLeast(0.0)
+                    val absDebt = liabilities.coerceAtLeast(0.0)
+                    val grossTotal = (absAssets + absDebt).coerceAtLeast(1.0)
+                    val assetWeight = (absAssets / grossTotal).toFloat().coerceIn(0.05f, 0.95f)
+                    if (absAssets > 0.0 || absDebt > 0.0) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color.White.copy(alpha = 0.08f)),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            if (absAssets > 0.0) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(assetWeight)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(tokens.incomeColor)
                                 )
                             }
-                        } else {
-                            group.forEach { acc ->
-                                val txCount = transactions.count { it.accountId == acc.id || it.toAccountId == acc.id }
-                                when (acc.type) {
-                                    AccountType.CREDIT_CARD -> CreditCardTile(
-                                        account = acc,
-                                        txCount = txCount,
-                                        onClick = { selectedAccountId = acc.id }
-                                    )
-                                    AccountType.LOAN -> LoanAccountTile(
-                                        account = acc,
-                                        txCount = txCount,
-                                        onClick = { selectedAccountId = acc.id }
-                                    )
-                                    else -> StandardAccountTile(
-                                        account = acc,
-                                        txCount = txCount,
-                                        onClick = { selectedAccountId = acc.id }
-                                    )
-                                }
+                            if (absDebt > 0.0) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f - assetWeight)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(0xFFFF3B30))
+                                )
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = tokens.heroSubPillBg,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(tokens.incomeColor))
+                                    Text("LIQUID ASSETS", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp, color = tokens.heroContentSecondary)
+                                }
+                                Text(displayRupee(liquidAssets), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = tokens.incomeColor)
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = tokens.heroSubPillBg,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
+                                    Text("CARDS & LOANS", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp, color = tokens.heroContentSecondary)
+                                }
+                                Text(
+                                    text = displayRupee(liabilities),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (liabilities > 0.0) Color(0xFFFF3B30) else tokens.incomeColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. CREDIT CARD DECK — Horizontal Swipeable Metallic Physical Cards!
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val ccSum = creditCards.sumOf { it.balance }
+                    VaultSectionHeader(
+                        title = "CREDIT CARDS",
+                        totalText = displayRupee(ccSum),
+                        totalColor = if (ccSum > 0.0) Color(0xFFFF3B30) else tokens.incomeColor,
+                        onAdd = { editingAccount = Account(name = "", type = AccountType.CREDIT_CARD, balance = 0.0); showAddDialog = true },
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+                    if (creditCards.isEmpty()) {
+                        EmptyVaultSlot(
+                            label = "+ ADD CREDIT CARD",
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                            onClick = { editingAccount = Account(name = "", type = AccountType.CREDIT_CARD, balance = 0.0); showAddDialog = true }
+                        )
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            items(creditCards, key = { it.id }) { card ->
+                                val txCount = transactions.count { it.accountId == card.id || it.toAccountId == card.id }
+                                MetallicCreditCardDeckItem(
+                                    account = card,
+                                    txCount = txCount,
+                                    onClick = { selectedAccountId = card.id },
+                                    onPayBill = { onPayLoanEmiClick(card) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. BANK ACCOUNTS — 2-Column NeoPOP Bento Grid
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val bankSum = bankAccounts.sumOf { it.balance }
+                    VaultSectionHeader(
+                        title = "BANK ACCOUNTS",
+                        totalText = displayRupee(bankSum),
+                        totalColor = if (bankSum < 0.0) tokens.spendColor else tokens.incomeColor,
+                        onAdd = { editingAccount = Account(name = "", type = AccountType.BANK, balance = 0.0); showAddDialog = true }
+                    )
+                    if (bankAccounts.isEmpty()) {
+                        EmptyVaultSlot(
+                            label = "+ ADD BANK ACCOUNT",
+                            onClick = { editingAccount = Account(name = "", type = AccountType.BANK, balance = 0.0); showAddDialog = true }
+                        )
+                    } else {
+                        BentoAccountGrid(
+                            accounts = bankAccounts,
+                            transactions = transactions,
+                            onSelect = { selectedAccountId = it.id }
+                        )
+                    }
+                }
+            }
+
+            // 5. LOAN ACCOUNTS — Sculpted Payoff Trackers
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val loanSum = loanAccounts.sumOf { it.balance }
+                    VaultSectionHeader(
+                        title = "LOAN ACCOUNTS",
+                        totalText = displayRupee(loanSum),
+                        totalColor = if (loanSum > 0.0) Color(0xFFFF3B30) else tokens.incomeColor,
+                        onAdd = { editingAccount = Account(name = "", type = AccountType.LOAN, balance = 0.0); showAddDialog = true }
+                    )
+                    if (loanAccounts.isEmpty()) {
+                        EmptyVaultSlot(
+                            label = "+ ADD LOAN ACCOUNT",
+                            onClick = { editingAccount = Account(name = "", type = AccountType.LOAN, balance = 0.0); showAddDialog = true }
+                        )
+                    } else {
+                        loanAccounts.forEach { loan ->
+                            val txCount = transactions.count { it.accountId == loan.id || it.toAccountId == loan.id }
+                            LoanAccountTile(
+                                account = loan,
+                                txCount = txCount,
+                                onClick = { selectedAccountId = loan.id },
+                                onPayEmi = { onPayLoanEmiClick(loan) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6. WALLETS — 2-Column Bento Grid
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val walletSum = walletAccounts.sumOf { it.balance }
+                    VaultSectionHeader(
+                        title = "WALLETS & FASTAG",
+                        totalText = displayRupee(walletSum),
+                        totalColor = if (walletSum < 0.0) tokens.spendColor else tokens.incomeColor,
+                        onAdd = { editingAccount = Account(name = "", type = AccountType.WALLET, balance = 0.0); showAddDialog = true }
+                    )
+                    if (walletAccounts.isEmpty()) {
+                        EmptyVaultSlot(
+                            label = "+ ADD WALLET",
+                            onClick = { editingAccount = Account(name = "", type = AccountType.WALLET, balance = 0.0); showAddDialog = true }
+                        )
+                    } else {
+                        BentoAccountGrid(
+                            accounts = walletAccounts,
+                            transactions = transactions,
+                            onSelect = { selectedAccountId = it.id }
+                        )
+                    }
+                }
+            }
+
+            // 7. CASH — Compact Vault Tile
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val cashSum = cashAccounts.sumOf { it.balance }
+                    VaultSectionHeader(
+                        title = "CASH IN HAND",
+                        totalText = displayRupee(cashSum),
+                        totalColor = if (cashSum < 0.0) tokens.spendColor else tokens.incomeColor,
+                        onAdd = { editingAccount = Account(name = "", type = AccountType.CASH, balance = 0.0); showAddDialog = true }
+                    )
+                    if (cashAccounts.isEmpty()) {
+                        EmptyVaultSlot(
+                            label = "+ ADD CASH",
+                            onClick = { editingAccount = Account(name = "", type = AccountType.CASH, balance = 0.0); showAddDialog = true }
+                        )
+                    } else {
+                        BentoAccountGrid(
+                            accounts = cashAccounts,
+                            transactions = transactions,
+                            onSelect = { selectedAccountId = it.id }
+                        )
                     }
                 }
             }
@@ -690,12 +875,175 @@ private fun AccountDetailScreen(
 }
 
 @Composable
+private fun VaultSectionHeader(
+    title: String,
+    totalText: String,
+    totalColor: Color,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalOrbitTokens.current
+    SectionOverline(
+        text = title,
+        modifier = modifier,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = totalText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Black,
+                    color = totalColor
+                )
+                Surface(
+                    onClick = onAdd,
+                    shape = RoundedCornerShape(7.dp),
+                    color = tokens.cardBg,
+                    border = BorderStroke(1.dp, tokens.cardBorder)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add $title",
+                        tint = tokens.goldAccent,
+                        modifier = Modifier.padding(4.dp).size(15.dp)
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun EmptyVaultSlot(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val tokens = LocalOrbitTokens.current
+    SoftCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 12.dp,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                letterSpacing = 1.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Icon(Icons.Rounded.Add, null, tint = tokens.goldAccent, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun BentoAccountGrid(
+    accounts: List<Account>,
+    transactions: List<Transaction>,
+    onSelect: (Account) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        accounts.chunked(2).forEach { pair ->
+            if (pair.size == 1) {
+                val acc = pair.first()
+                val txCount = transactions.count { it.accountId == acc.id || it.toAccountId == acc.id }
+                StandardAccountTile(account = acc, txCount = txCount, onClick = { onSelect(acc) })
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { acc ->
+                        val txCount = transactions.count { it.accountId == acc.id || it.toAccountId == acc.id }
+                        BentoAccountCard(
+                            account = acc,
+                            txCount = txCount,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onSelect(acc) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoAccountCard(
+    account: Account,
+    txCount: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val tokens = LocalOrbitTokens.current
+    val tint = Color(account.accentHex)
+    SoftCard(modifier = modifier, cornerRadius = 14.dp, onClick = onClick) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(tint.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(accountTypeIcon(account.type), null, tint = tint, modifier = Modifier.size(18.dp))
+                }
+                if (account.lastFourDigits.isNotBlank()) {
+                    Text(
+                        text = "•• ${account.lastFourDigits}",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = "${txCount}x",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = account.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = displayRupee(account.balance),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (account.balance < 0.0) tokens.spendColor else tokens.incomeColor
+                )
+                Text(
+                    text = "$txCount txn${if (txCount == 1) "" else "s"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun StandardAccountTile(account: Account, txCount: Int, onClick: () -> Unit) {
     val tokens = LocalOrbitTokens.current
     val tint = Color(account.accentHex)
-    SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, onClick = onClick) {
+    SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, onClick = onClick) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(15.dp),
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -705,16 +1053,16 @@ private fun StandardAccountTile(account: Account, txCount: Int, onClick: () -> U
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.14f)),
+                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(accountTypeIcon(account.type), null, tint = tint, modifier = Modifier.size(20.dp))
+                    Icon(accountTypeIcon(account.type), null, tint = tint, modifier = Modifier.size(19.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = account.name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -729,7 +1077,7 @@ private fun StandardAccountTile(account: Account, txCount: Int, onClick: () -> U
                 Text(
                     text = displayRupee(account.balance),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Black,
                     color = if (account.balance < 0.0) tokens.spendColor else tokens.incomeColor
                 )
                 Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -739,62 +1087,120 @@ private fun StandardAccountTile(account: Account, txCount: Int, onClick: () -> U
 }
 
 @Composable
-private fun LoanAccountTile(account: Account, txCount: Int, onClick: () -> Unit) {
+private fun LoanAccountTile(
+    account: Account,
+    txCount: Int,
+    onClick: () -> Unit,
+    onPayEmi: () -> Unit
+) {
+    val tokens = LocalOrbitTokens.current
     val paidRatio = if (account.creditLimit > 0.0) {
         ((account.creditLimit - account.balance) / account.creditLimit).toFloat().coerceIn(0f, 1f)
     } else 0f
-    SoftCard(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 20.dp,
-        containerColor = Color.Transparent,
-        onClick = onClick
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF1F1610), Color(0xFF151210), Color(0xFF0E0E10))
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(listOf(tokens.goldAccent.copy(alpha = 0.55f), Color(0xFF2B2622))),
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+            .padding(16.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Color(0xFF78350F), Color(0xFF451A03), Color(0xFF1C1917))))
-                .padding(18.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("LOAN ACCOUNT • $txCount TXNS", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFDE68A))
-                        Text(account.name, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("REMAINING", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFDE68A))
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.Black.copy(alpha = 0.36f)
-                        ) {
-                            Text(
-                                text = displayRupee(account.balance),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (account.balance > 0.0) Color(0xFFFF3B30) else Color(0xFF22C55E),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("HOME LOAN", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.8.sp, color = tokens.goldAccent)
+                        if (account.creditLimit > 0.0) {
+                            Surface(shape = RoundedCornerShape(4.dp), color = tokens.goldAccent.copy(alpha = 0.16f)) {
+                                Text(
+                                    text = "${(paidRatio * 100).toInt()}% PAID",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.goldAccent,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
+                    Text(
+                        text = account.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                if (account.creditLimit > 0.0) {
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("PRINCIPAL LEFT", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp, color = Color(0xFFA8A29E))
+                    Text(
+                        text = displayRupee(account.balance),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = if (account.balance > 0.0) Color(0xFFFF3B30) else Color(0xFF00D084)
+                    )
+                }
+            }
+
+            if (account.creditLimit > 0.0) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     LinearProgressIndicator(
                         progress = { paidRatio },
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = Color(0xFFFBBF24),
-                        trackColor = Color.White.copy(alpha = 0.16f)
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                        color = tokens.goldAccent,
+                        trackColor = Color.White.copy(alpha = 0.10f)
                     )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = "Original ${displayCompactRupee(account.creditLimit)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFA8A29E)
+                        )
+                        Text(
+                            text = "$txCount EMI txn${if (txCount == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFA8A29E)
+                        )
+                    }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${if (account.lastFourDigits.isNotBlank()) "•••• ${account.lastFourDigits} • " else ""}EMI Day ${daySuffix(account.billingDay)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFD6D3D1)
+                )
+                Surface(
+                    onClick = onPayEmi,
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF5F3EE)
+                ) {
                     Text(
-                        text = "${if (account.lastFourDigits.isNotBlank()) "•••• ${account.lastFourDigits} • " else ""}EMI Day: ${account.billingDay}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFEF3C7)
-                    )
-                    Text(
-                        text = if (account.creditLimit > 0) "Loan ${displayRupee(account.creditLimit)} (${(paidRatio * 100).toInt()}% paid)" else "Tap for EMIs →",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFEF3C7)
+                        text = "PAY EMI",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.2.sp,
+                        color = Color(0xFF0B0B0D),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -803,58 +1209,195 @@ private fun LoanAccountTile(account: Account, txCount: Int, onClick: () -> Unit)
 }
 
 @Composable
-private fun CreditCardTile(account: Account, txCount: Int, onClick: () -> Unit) {
+private fun MetallicCreditCardDeckItem(
+    account: Account,
+    txCount: Int,
+    onClick: () -> Unit,
+    onPayBill: () -> Unit
+) {
+    val tokens = LocalOrbitTokens.current
     val usedPct = if (account.creditLimit > 0.0) (account.balance / account.creditLimit).toFloat().coerceIn(0f, 1f) else 0f
-    SoftCard(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 20.dp,
-        containerColor = Color.Transparent,
-        onClick = onClick
+    val accent = Color(account.accentHex)
+    val shape = RoundedCornerShape(16.dp)
+    val cardPalette = remember(account.id, account.accentHex) {
+        when ((account.id % 4L).toInt()) {
+            0 -> listOf(Color(0xFF1A1D2B), Color(0xFF11131D), Color(0xFF0A0B0F))
+            1 -> listOf(Color(0xFF231B2E), Color(0xFF15101D), Color(0xFF0B0A10))
+            2 -> listOf(Color(0xFF102420), Color(0xFF0B1816), Color(0xFF080E0D))
+            else -> listOf(Color(0xFF24201A), Color(0xFF161411), Color(0xFF0C0B0A))
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .width(296.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(cardPalette))
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(listOf(tokens.goldAccent.copy(alpha = 0.65f), accent.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))),
+                shape = shape
+            )
+            .clickable(onClick = onClick)
     ) {
-        Box(
+        // Subtle RupeeOrbit Orbital Arc watermark
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val arcCenter = Offset(size.width * 0.92f, size.height * 0.12f)
+            drawCircle(
+                color = tokens.goldAccent.copy(alpha = 0.08f),
+                radius = size.minDimension * 0.68f,
+                center = arcCenter,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawCircle(
+                color = accent.copy(alpha = 0.09f),
+                radius = size.minDimension * 0.44f,
+                center = arcCenter,
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Color(0xFF312E81), Color(0xFF1E1B4B), Color(0xFF0F172A))))
-                .padding(18.dp)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("CREDIT CARD • $txCount TXNS", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC7D2FE))
-                        Text(account.name, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Top Row: Gold EMV Chip + Card Name + Last 4 Digits
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Bespoke Metallic Gold EMV Chip
+                    Canvas(modifier = Modifier.size(width = 30.dp, height = 22.dp)) {
+                        drawRoundRect(
+                            brush = Brush.linearGradient(listOf(Color(0xFFF0D59B), Color(0xFFB58E43))),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+                        val lineColor = Color(0xFF5A4315).copy(alpha = 0.55f)
+                        drawLine(lineColor, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 0.8.dp.toPx())
+                        drawLine(lineColor, Offset(size.width * 0.35f, 0f), Offset(size.width * 0.35f, size.height), strokeWidth = 0.8.dp.toPx())
+                        drawLine(lineColor, Offset(size.width * 0.68f, 0f), Offset(size.width * 0.68f, size.height), strokeWidth = 0.8.dp.toPx())
                     }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("OUTSTANDING", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC7D2FE))
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.Black.copy(alpha = 0.36f)
-                        ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = account.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (account.lastFourDigits.isNotBlank()) "••••  ••••  ${account.lastFourDigits}" else "$txCount TXNS",
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.4.sp,
+                            color = Color(0xFFB4B4BE)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+            }
+
+            // Middle: Prominent Vivid Red Outstanding Due + Utilization Bar
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column {
+                        Text(
+                            text = "TOTAL DUE",
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.6.sp,
+                            color = Color(0xFF9C9CA8)
+                        )
+                        Text(
+                            text = displayRupee(account.balance),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                            color = if (account.balance > 0.0) Color(0xFFFF3B30) else Color(0xFF00D084)
+                        )
+                    }
+                    if (account.creditLimit > 0.0) {
+                        Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = displayRupee(account.balance),
-                                style = MaterialTheme.typography.titleLarge,
+                                text = "LIMIT",
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.2.sp,
+                                color = Color(0xFF9C9CA8)
+                            )
+                            Text(
+                                text = displayCompactRupee(account.creditLimit),
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (account.balance > 0.0) Color(0xFFFF3B30) else Color(0xFF22C55E),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                color = Color(0xFFE5E5EC)
                             )
                         }
                     }
                 }
-                LinearProgressIndicator(
-                    progress = { usedPct },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                    color = Color(0xFFA5B4FC),
-                    trackColor = Color.White.copy(alpha = 0.16f)
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+
+                // Utilization Bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.12f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(usedPct)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (usedPct > 0.7f) Color(0xFFFF3B30) else tokens.goldAccent)
+                    )
+                }
+            }
+
+            // Footer: Statement / Due Date + Stark PAY BILL Action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
                     Text(
-                        text = "${if (account.lastFourDigits.isNotBlank()) "•••• ${account.lastFourDigits} • " else ""}Stmt ${daySuffix(account.billingDay)} • Due ${daySuffix(account.dueDay)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFE0E7FF)
+                        text = "STMT ${daySuffix(account.billingDay)} • DUE ${daySuffix(account.dueDay)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.sp,
+                        color = Color(0xFFC8C8D2)
                     )
                     Text(
-                        text = if (account.creditLimit > 0) "Limit ${displayCompactRupee(account.creditLimit)}" else "Tap for cycle →",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFE0E7FF)
+                        text = "$txCount txn${if (txCount == 1) "" else "s"} in history",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF8A8A96)
+                    )
+                }
+                Surface(
+                    onClick = onPayBill,
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF5F3EE)
+                ) {
+                    Text(
+                        text = "PAY BILL",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.2.sp,
+                        color = Color(0xFF0B0B0D),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
             }
