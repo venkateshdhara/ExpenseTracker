@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -131,7 +132,7 @@ private val guidePages = listOf(
                 "Tap any Category or Merchant in Analysis to view and edit every transaction behind that number."
             ),
             GuideHighlight(
-                Icons.Rounded.ShowChart,
+                Icons.AutoMirrored.Rounded.ShowChart,
                 "Interactive Curve & Bar Trends",
                 "Switch between Curve and Bars and slide your finger across the chart to inspect exact daily totals."
             ),

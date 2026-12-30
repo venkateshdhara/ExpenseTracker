@@ -5,7 +5,6 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.rupeeorbit.app.model.*
-import java.util.Calendar
 
 class RupeeOrbitDatabase(context: Context) :
     SQLiteOpenHelper(context, "rupee_orbit.db", null, 8) {
@@ -216,21 +215,6 @@ class RupeeOrbitDatabase(context: Context) :
         // Default settings
         putSettingRaw(db, "monthly_budget", "45000.0")
         putSettingRaw(db, "theme_style", "OBSIDIAN_PRO")
-    }
-
-    private fun insertAccountRaw(db: SQLiteDatabase, account: Account): Long {
-        val cv = ContentValues().apply {
-            put("name", account.name)
-            put("type", account.type.name)
-            put("balance", account.balance)
-            put("last_four", account.lastFourDigits)
-            put("credit_limit", account.creditLimit)
-            put("billing_day", account.billingDay)
-            put("due_day", account.dueDay)
-            put("accent_hex", account.accentHex)
-            put("created_at", account.createdAt)
-        }
-        return db.insert("accounts", null, cv)
     }
 
     private fun putSettingRaw(db: SQLiteDatabase, key: String, value: String) {

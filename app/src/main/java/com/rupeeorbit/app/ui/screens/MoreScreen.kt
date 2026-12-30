@@ -24,7 +24,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +38,6 @@ import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.ui.BackupSyncStatus
 import com.rupeeorbit.app.ui.components.*
 import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
-import com.rupeeorbit.app.ui.theme.OrbitColors
 import com.rupeeorbit.app.ui.theme.OrbitThemeStyle
 import com.rupeeorbit.app.util.Formatters
 import java.util.Calendar
@@ -668,7 +666,7 @@ private fun MoreMenuScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     OrbitBrandMark(size = 14.dp)
                     Text(
-                        text = "RUPEEORBIT • BETA 1.2",
+                        text = "RUPEEORBIT • v${com.rupeeorbit.app.BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 2.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

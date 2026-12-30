@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MergeType
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -252,7 +253,7 @@ private fun CategoryEditorDialog(
         },
         dismissButton = {
             Row {
-                if (isEditing && initial != null) {
+                if (initial != null) {
                     TextButton(onClick = { onDelete(initial) }) {
                         Text("Delete", color = MaterialTheme.colorScheme.error)
                     }
@@ -459,7 +460,7 @@ private fun DebtEditorDialog(
         },
         dismissButton = {
             Row {
-                if (isEditing && initial != null) {
+                if (initial != null) {
                     TextButton(onClick = { onDelete(initial) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -655,7 +656,7 @@ private fun ScheduledEditorDialog(
         },
         dismissButton = {
             Row {
-                if (isEditing && initial != null) {
+                if (initial != null) {
                     TextButton(onClick = { onDelete(initial) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -844,7 +845,7 @@ fun DuplicatesMergeScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.MergeType, null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Rounded.MergeType, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Merge")
                             }

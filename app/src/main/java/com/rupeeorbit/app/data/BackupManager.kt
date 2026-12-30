@@ -247,18 +247,6 @@ object BackupManager {
         return root.toString(2)
     }
 
-    fun writeBackupToDriveCache(context: Context, snapshot: BackupSnapshot): Uri {
-        val dir = java.io.File(context.cacheDir, "drive_backup").apply { mkdirs() }
-        val file = java.io.File(dir, GoogleDriveApiClient.BACKUP_FILE_NAME)
-        val json = buildBackupJsonString(snapshot)
-        file.writeText(json, Charsets.UTF_8)
-        return androidx.core.content.FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
-    }
-
     fun exportFullBackupJson(context: Context, uri: Uri, snapshot: BackupSnapshot) {
         val json = buildBackupJsonString(snapshot)
         val bytes = json.toByteArray(Charsets.UTF_8)

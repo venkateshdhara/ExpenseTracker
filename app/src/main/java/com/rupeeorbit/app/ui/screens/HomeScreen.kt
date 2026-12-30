@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -558,7 +559,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.CallMerge, null, tint = tokens.goldAccent, modifier = Modifier.size(20.dp))
+                            Icon(Icons.AutoMirrored.Rounded.CallMerge, null, tint = tokens.goldAccent, modifier = Modifier.size(20.dp))
                             Column {
                                 Text(
                                     text = "$duplicateCount Potential Duplicate${if (duplicateCount == 1) "" else "s"}",

@@ -66,14 +66,6 @@ object Formatters {
         return cal.timeInMillis
     }
 
-    fun startOfWeek(millis: Long): Long {
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = startOfDay(millis)
-            set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
-        }
-        return cal.timeInMillis
-    }
-
     fun startOfMonth(millis: Long): Long {
         val cal = Calendar.getInstance().apply {
             timeInMillis = startOfDay(millis)

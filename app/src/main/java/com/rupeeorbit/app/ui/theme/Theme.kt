@@ -27,12 +27,9 @@ enum class OrbitThemeStyle(val label: String, val subtitle: String) {
 }
 
 object OrbitColors {
-    val SpendingRed = Color(0xFFEF4444)
-    val IncomeGreen = Color(0xFF10B981)
     val TransferBlue = Color(0xFF3B82F6)
     val AmberGold = Color(0xFFD4915D)
     val PurpleCard = Color(0xFF8B5CF6)
-    val JetBlack = Color(0xFF0B1018)
 }
 
 data class OrbitThemeTokens(
@@ -42,7 +39,6 @@ data class OrbitThemeTokens(
     val bgBrush: Brush,
     val cardBg: Color,
     val cardBorder: Color,
-    val cardPlinthColor: Color,
     val cardBorderWidth: Dp,
     val surfaceElevated: Color,
     val subtleDivider: Color,
@@ -56,7 +52,6 @@ data class OrbitThemeTokens(
     val pillActiveText: Color,
     val fabBrush: Brush,
     val fabIconTint: Color,
-    val fabBorderColor: Color,
     val navBarBg: Color,
     val navActiveTint: Color,
     val spendColor: Color,
@@ -81,7 +76,6 @@ fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
         bgBrush = Brush.verticalGradient(listOf(Color(0xFF0D131D), Color(0xFF090D14))),
         cardBg = Color(0xFF141B26),
         cardBorder = Color(0xFF233044),
-        cardPlinthColor = Color(0xFF06090F),
         cardBorderWidth = 1.dp,
         surfaceElevated = Color(0xFF1A2332),
         subtleDivider = Color(0xFF233044).copy(alpha = 0.6f),
@@ -95,7 +89,6 @@ fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
         pillActiveText = Color(0xFFFFFFFF),
         fabBrush = Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF2563EB))),
         fabIconTint = Color(0xFFFFFFFF),
-        fabBorderColor = Color(0xFF60A5FA),
         navBarBg = Color(0xFF111722),
         navActiveTint = Color(0xFF60A5FA),
         spendColor = Color(0xFFEF4444),
@@ -117,7 +110,6 @@ fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
         bgBrush = Brush.verticalGradient(listOf(Color(0xFFF7F7F4), Color(0xFFF1F1EC))),
         cardBg = Color(0xFFFFFFFF),
         cardBorder = Color(0xFFE3E3DC),
-        cardPlinthColor = Color(0xFFD8D8D0),
         cardBorderWidth = 1.dp,
         surfaceElevated = Color(0xFFF4F5F1),
         subtleDivider = Color(0xFFE6E6DF),
@@ -131,7 +123,6 @@ fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
         pillActiveText = Color(0xFFFFFFFF),
         fabBrush = Brush.linearGradient(listOf(Color(0xFF0F6B5E), Color(0xFF0B5248))),
         fabIconTint = Color(0xFFFFFFFF),
-        fabBorderColor = Color(0xFF0F6B5E),
         navBarBg = Color(0xFAFFFFFF),
         navActiveTint = Color(0xFF0F6B5E),
         spendColor = Color(0xFFC2413B),
@@ -153,7 +144,6 @@ fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
         bgBrush = Brush.verticalGradient(listOf(Color(0xFF0A1815), Color(0xFF060F0D))),
         cardBg = Color(0xFF10201D),
         cardBorder = Color(0xFF1E3934),
-        cardPlinthColor = Color(0xFF040A09),
         cardBorderWidth = 1.dp,
         surfaceElevated = Color(0xFF152925),
         subtleDivider = Color(0xFF1E3934).copy(alpha = 0.65f),
@@ -167,7 +157,6 @@ fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
         pillActiveText = Color(0xFF061210),
         fabBrush = Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF0D9488))),
         fabIconTint = Color(0xFF061210),
-        fabBorderColor = Color(0xFF2DD4BF),
         navBarBg = Color(0xFF0C1916),
         navActiveTint = Color(0xFF2DD4BF),
         spendColor = Color(0xFFEF4444),
