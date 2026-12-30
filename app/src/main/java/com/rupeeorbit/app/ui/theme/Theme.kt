@@ -1,6 +1,7 @@
 package com.rupeeorbit.app.ui.theme
 
 import android.app.Activity
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -20,18 +21,18 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 enum class OrbitThemeStyle(val label: String, val subtitle: String) {
-    OBSIDIAN_PRO("NeoPOP Carbon", "CRED-Inspired Matte Black • Brass Gold"),
-    PURE_PEARL("NeoPOP Ivory", "Editorial Warm Ivory • Obsidian Ink"),
-    ROYAL_SLATE("Club Emerald", "Deep Velvet Emerald • Champagne Gold")
+    OBSIDIAN_PRO("Orbit Midnight", "Modern Finance • Midnight Graphite & Cobalt"),
+    PURE_PEARL("Orbit Minimal", "Editorial Alabaster • Pine Teal & Copper"),
+    ROYAL_SLATE("Orbit Pine Dark", "Nocturnal Pine • Mint Teal & Copper")
 }
 
 object OrbitColors {
-    val SpendingRed = Color(0xFFFF3B30)
-    val IncomeGreen = Color(0xFF00D084)
-    val TransferBlue = Color(0xFF38BDF8)
-    val AmberGold = Color(0xFFE5C07B)
+    val SpendingRed = Color(0xFFEF4444)
+    val IncomeGreen = Color(0xFF10B981)
+    val TransferBlue = Color(0xFF3B82F6)
+    val AmberGold = Color(0xFFD4915D)
     val PurpleCard = Color(0xFF8B5CF6)
-    val JetBlack = Color(0xFF0D0D0D)
+    val JetBlack = Color(0xFF0B1018)
 }
 
 data class OrbitThemeTokens(
@@ -43,6 +44,8 @@ data class OrbitThemeTokens(
     val cardBorder: Color,
     val cardPlinthColor: Color,
     val cardBorderWidth: Dp,
+    val surfaceElevated: Color,
+    val subtleDivider: Color,
     val heroBrush: Brush,
     val heroBorderColor: Color,
     val heroContentPrimary: Color,
@@ -59,106 +62,135 @@ data class OrbitThemeTokens(
     val spendColor: Color,
     val incomeColor: Color,
     val accentColor: Color,
-    val goldAccent: Color
+    val goldAccent: Color,
+    val secondaryAccent: Color,
+    val statusSuccess: Color,
+    val statusWarning: Color,
+    val statusError: Color,
+    val statusInfo: Color
 )
 
 val LocalOrbitTokens = staticCompositionLocalOf { tokensFor(OrbitThemeStyle.OBSIDIAN_PRO) }
 
 fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
+    // Concept 2 — Modern Finance Dark (Brushed Graphite, Electric Cobalt, Emerald & Brushed Copper Orbit)
     OrbitThemeStyle.OBSIDIAN_PRO -> OrbitThemeTokens(
         style = style,
         isDark = true,
-        bgColor = Color(0xFF0B0B0D),
-        bgBrush = Brush.verticalGradient(listOf(Color(0xFF0D0D10), Color(0xFF09090B))),
-        cardBg = Color(0xFF16161A),
-        cardBorder = Color(0xFF2B2B33),
-        cardPlinthColor = Color(0xFF000000),
+        bgColor = Color(0xFF0B1018),
+        bgBrush = Brush.verticalGradient(listOf(Color(0xFF0D131D), Color(0xFF090D14))),
+        cardBg = Color(0xFF141B26),
+        cardBorder = Color(0xFF233044),
+        cardPlinthColor = Color(0xFF06090F),
         cardBorderWidth = 1.dp,
-        heroBrush = Brush.linearGradient(listOf(Color(0xFF1E1E24), Color(0xFF111115), Color(0xFF1A1710))),
-        heroBorderColor = Color(0xFF3A3424),
-        heroContentPrimary = Color(0xFFF8F8FA),
-        heroContentSecondary = Color(0xFF9A9CA6),
-        heroSubPillBg = Color(0xFF222229),
-        pillTrackBg = Color(0xFF131317),
-        pillActiveBg = Color(0xFFF5F5F7),
-        pillActiveText = Color(0xFF0B0B0D),
-        fabBrush = Brush.linearGradient(listOf(Color(0xFFF7F7FA), Color(0xFFE6E4DC))),
-        fabIconTint = Color(0xFF0B0B0D),
-        fabBorderColor = Color(0xFF0B0B0D),
-        navBarBg = Color(0xFF121215),
-        navActiveTint = Color(0xFFE5C07B),
-        spendColor = Color(0xFFFF3B30),
-        incomeColor = Color(0xFF00D084),
-        accentColor = Color(0xFF60A5FA),
-        goldAccent = Color(0xFFE5C07B)
+        surfaceElevated = Color(0xFF1A2332),
+        subtleDivider = Color(0xFF233044).copy(alpha = 0.6f),
+        heroBrush = Brush.linearGradient(listOf(Color(0xFF192436), Color(0xFF111824), Color(0xFF131E2E))),
+        heroBorderColor = Color(0xFF2A3A54),
+        heroContentPrimary = Color(0xFFF3F6FA),
+        heroContentSecondary = Color(0xFF8B98AD),
+        heroSubPillBg = Color(0x14FFFFFF),
+        pillTrackBg = Color(0xFF101620),
+        pillActiveBg = Color(0xFF3B82F6),
+        pillActiveText = Color(0xFFFFFFFF),
+        fabBrush = Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF2563EB))),
+        fabIconTint = Color(0xFFFFFFFF),
+        fabBorderColor = Color(0xFF60A5FA),
+        navBarBg = Color(0xFF111722),
+        navActiveTint = Color(0xFF60A5FA),
+        spendColor = Color(0xFFEF4444),
+        incomeColor = Color(0xFF10B981),
+        accentColor = Color(0xFF3B82F6),
+        goldAccent = Color(0xFFD4915D),
+        secondaryAccent = Color(0xFF8B5CF6),
+        statusSuccess = Color(0xFF10B981),
+        statusWarning = Color(0xFFF59E0B),
+        statusError = Color(0xFFF87171),
+        statusInfo = Color(0xFF38BDF8)
     )
 
+    // Concept 1 — Orbit Minimal Light (Warm Alabaster, Pure White Hairlines, Deep Pine Teal & Copper Orbit)
     OrbitThemeStyle.PURE_PEARL -> OrbitThemeTokens(
         style = style,
         isDark = false,
-        bgColor = Color(0xFFF3F0E9),
-        bgBrush = Brush.verticalGradient(listOf(Color(0xFFF5F2EB), Color(0xFFEEEAE1))),
+        bgColor = Color(0xFFF6F6F3),
+        bgBrush = Brush.verticalGradient(listOf(Color(0xFFF7F7F4), Color(0xFFF1F1EC))),
         cardBg = Color(0xFFFFFFFF),
-        cardBorder = Color(0xFF19191D),
-        cardPlinthColor = Color(0xFF19191D),
+        cardBorder = Color(0xFFE3E3DC),
+        cardPlinthColor = Color(0xFFD8D8D0),
         cardBorderWidth = 1.dp,
-        heroBrush = Brush.linearGradient(listOf(Color(0xFF161619), Color(0xFF0D0D10), Color(0xFF1F1C14))),
-        heroBorderColor = Color(0xFF332D20),
-        heroContentPrimary = Color(0xFFFFFFFF),
-        heroContentSecondary = Color(0xFFA6A8B2),
-        heroSubPillBg = Color(0x1CFFFFFF),
-        pillTrackBg = Color(0xFFE6E2D8),
-        pillActiveBg = Color(0xFF121215),
+        surfaceElevated = Color(0xFFF4F5F1),
+        subtleDivider = Color(0xFFE6E6DF),
+        heroBrush = Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFAFBF9), Color(0xFFF3F7F5))),
+        heroBorderColor = Color(0xFFDDE3DF),
+        heroContentPrimary = Color(0xFF111418),
+        heroContentSecondary = Color(0xFF616870),
+        heroSubPillBg = Color(0xFFF3F4F0),
+        pillTrackBg = Color(0xFFECECE6),
+        pillActiveBg = Color(0xFF0F6B5E),
         pillActiveText = Color(0xFFFFFFFF),
-        fabBrush = Brush.linearGradient(listOf(Color(0xFF121215), Color(0xFF232329))),
-        fabIconTint = Color(0xFFE5C07B),
-        fabBorderColor = Color(0xFFF3F0E9),
-        navBarBg = Color(0xFFFFFFFF),
-        navActiveTint = Color(0xFF121215),
-        spendColor = Color(0xFFE11D48),
-        incomeColor = Color(0xFF059669),
-        accentColor = Color(0xFF2563EB),
-        goldAccent = Color(0xFFB48832)
+        fabBrush = Brush.linearGradient(listOf(Color(0xFF0F6B5E), Color(0xFF0B5248))),
+        fabIconTint = Color(0xFFFFFFFF),
+        fabBorderColor = Color(0xFF0F6B5E),
+        navBarBg = Color(0xFAFFFFFF),
+        navActiveTint = Color(0xFF0F6B5E),
+        spendColor = Color(0xFFC2413B),
+        incomeColor = Color(0xFF0F766E),
+        accentColor = Color(0xFF0F6B5E),
+        goldAccent = Color(0xFFC87A4B),
+        secondaryAccent = Color(0xFF6366F1),
+        statusSuccess = Color(0xFF0D7A5F),
+        statusWarning = Color(0xFFB45309),
+        statusError = Color(0xFFC2413B),
+        statusInfo = Color(0xFF0369A1)
     )
 
+    // Hybrid Dark Pine — Nocturnal Pine Slate + Luminous Mint Teal & Brushed Copper
     OrbitThemeStyle.ROYAL_SLATE -> OrbitThemeTokens(
         style = style,
         isDark = true,
-        bgColor = Color(0xFF071310),
-        bgBrush = Brush.verticalGradient(listOf(Color(0xFF081713), Color(0xFF050F0C))),
-        cardBg = Color(0xFF0E211C),
-        cardBorder = Color(0xFF1F3E35),
-        cardPlinthColor = Color(0xFF030907),
+        bgColor = Color(0xFF081412),
+        bgBrush = Brush.verticalGradient(listOf(Color(0xFF0A1815), Color(0xFF060F0D))),
+        cardBg = Color(0xFF10201D),
+        cardBorder = Color(0xFF1E3934),
+        cardPlinthColor = Color(0xFF040A09),
         cardBorderWidth = 1.dp,
-        heroBrush = Brush.linearGradient(listOf(Color(0xFF122C25), Color(0xFF0B1C17), Color(0xFF1A241A))),
-        heroBorderColor = Color(0xFF2D594B),
-        heroContentPrimary = Color(0xFFF4FAF7),
-        heroContentSecondary = Color(0xFF8FB4A8),
-        heroSubPillBg = Color(0x18FFFFFF),
-        pillTrackBg = Color(0xFF0B1B16),
-        pillActiveBg = Color(0xFFE8C26E),
-        pillActiveText = Color(0xFF0A1410),
-        fabBrush = Brush.linearGradient(listOf(Color(0xFFE8C26E), Color(0xFFD1A447))),
-        fabIconTint = Color(0xFF0A1410),
-        fabBorderColor = Color(0xFF071310),
-        navBarBg = Color(0xFF0B1B17),
-        navActiveTint = Color(0xFFE8C26E),
-        spendColor = Color(0xFFFF3B30),
+        surfaceElevated = Color(0xFF152925),
+        subtleDivider = Color(0xFF1E3934).copy(alpha = 0.65f),
+        heroBrush = Brush.linearGradient(listOf(Color(0xFF132A26), Color(0xFF0D1D1A), Color(0xFF172622))),
+        heroBorderColor = Color(0xFF284B44),
+        heroContentPrimary = Color(0xFFF2FAF8),
+        heroContentSecondary = Color(0xFF8EB0A8),
+        heroSubPillBg = Color(0x14FFFFFF),
+        pillTrackBg = Color(0xFF0C1A17),
+        pillActiveBg = Color(0xFF14B8A6),
+        pillActiveText = Color(0xFF061210),
+        fabBrush = Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF0D9488))),
+        fabIconTint = Color(0xFF061210),
+        fabBorderColor = Color(0xFF2DD4BF),
+        navBarBg = Color(0xFF0C1916),
+        navActiveTint = Color(0xFF2DD4BF),
+        spendColor = Color(0xFFEF4444),
         incomeColor = Color(0xFF2EE59D),
-        accentColor = Color(0xFF38BDF8),
-        goldAccent = Color(0xFFE8C26E)
+        accentColor = Color(0xFF14B8A6),
+        goldAccent = Color(0xFFE09662),
+        secondaryAccent = Color(0xFF818CF8),
+        statusSuccess = Color(0xFF2EE59D),
+        statusWarning = Color(0xFFFBBF24),
+        statusError = Color(0xFFF87171),
+        statusInfo = Color(0xFF38BDF8)
     )
 }
 
 private val OrbitTypography = Typography(
-    headlineLarge = TextStyle(fontWeight = FontWeight.Black, fontSize = 28.sp, letterSpacing = (-0.8).sp),
-    headlineMedium = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, letterSpacing = (-0.4).sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = (-0.2).sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 27.sp, letterSpacing = (-0.7).sp),
+    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 21.sp, letterSpacing = (-0.4).sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 17.sp, letterSpacing = (-0.2).sp),
     titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = (-0.1).sp),
     bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
     bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.4.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.4.sp)
+    labelMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, letterSpacing = 0.3.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.3.sp)
 )
 
 @Composable
@@ -172,31 +204,31 @@ fun RupeeOrbitTheme(
             primary = tokens.pillActiveBg,
             onPrimary = tokens.pillActiveText,
             secondary = tokens.goldAccent,
-            onSecondary = Color(0xFF0B0B0D),
+            onSecondary = Color(0xFF0B1018),
             background = tokens.bgColor,
-            onBackground = Color(0xFFF6F6F8),
+            onBackground = Color(0xFFF3F6FA),
             surface = tokens.cardBg,
-            onSurface = Color(0xFFF6F6F8),
+            onSurface = Color(0xFFF3F6FA),
             surfaceVariant = tokens.pillTrackBg,
-            onSurfaceVariant = Color(0xFF9497A1),
+            onSurfaceVariant = Color(0xFF8B98AD),
             outline = tokens.cardBorder,
             error = tokens.spendColor,
             onError = Color.White
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF121215),
+            primary = tokens.accentColor,
             onPrimary = Color.White,
-            secondary = Color(0xFF059669),
+            secondary = tokens.goldAccent,
             onSecondary = Color.White,
             background = tokens.bgColor,
-            onBackground = Color(0xFF121215),
+            onBackground = Color(0xFF111418),
             surface = Color.White,
-            onSurface = Color(0xFF121215),
+            onSurface = Color(0xFF111418),
             surfaceVariant = tokens.pillTrackBg,
-            onSurfaceVariant = Color(0xFF5D5F66),
+            onSurfaceVariant = Color(0xFF616870),
             outline = tokens.cardBorder,
-            error = Color(0xFFE11D48),
+            error = tokens.spendColor,
             onError = Color.White
         )
     }
@@ -211,7 +243,10 @@ fun RupeeOrbitTheme(
         }
     }
 
-    CompositionLocalProvider(LocalOrbitTokens provides tokens) {
+    CompositionLocalProvider(
+        LocalOrbitTokens provides tokens,
+        LocalContentColor provides scheme.onBackground
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = OrbitTypography,

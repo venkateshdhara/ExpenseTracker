@@ -100,7 +100,16 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
         _themeStyle.value = db.getSetting("theme_style", "OBSIDIAN_PRO")
         _googleAccountEmail.value = db.getSetting("google_email", "")
         _lastBackupTime.value = db.getSetting("last_backup_time", "Not backed up yet")
-        _backupFileUri.value = db.getSetting("backup_file_uri", "")
+        val rawBackupUri = db.getSetting("backup_file_uri", "")
+        val validDriveUri = if (rawBackupUri.isNotBlank() &&
+            GoogleDriveApiClient.isGoogleDriveDocumentUri(runCatching { android.net.Uri.parse(rawBackupUri) }.getOrNull())
+        ) {
+            rawBackupUri
+        } else {
+            if (rawBackupUri.isNotBlank()) db.putSetting("backup_file_uri", "")
+            ""
+        }
+        _backupFileUri.value = validDriveUri
         _autoBackupEnabled.value = db.getSetting("auto_backup_enabled", "true") == "true"
         _amountsHidden.value = db.getSetting("amounts_hidden", "false") == "true"
         _hasSeenOnboarding.value = db.getSetting("has_seen_onboarding", "false") == "true"
@@ -153,7 +162,11 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
     }
 
     fun setGoogleAccountEmail(email: String) {
+        val previous = db.getSetting("google_email", "")
         db.putSetting("google_email", email)
+        if (!previous.equals(email, ignoreCase = true)) {
+            db.putSetting("backup_file_uri", "")
+        }
         if (email.isBlank()) {
             db.putSetting("auto_backup_enabled", "false")
             DailyDriveBackupScheduler.cancel(appContext)
@@ -466,6 +479,24 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
     }
 
     /**
+     * Universal exact SMS-body match: detects when an incoming or duplicate SMS carries the exact same
+     * bank alert text as an already-recorded (e.g., restored from backup or merged into a Transfer) transaction,
+     * even when the bank SMS has no 10-digit numeric reference (such as ICICI BillPay or ATM SMS).
+     */
+    private fun hasIdenticalSmsBodyMatch(noteA: String, noteB: String): Boolean {
+        fun segments(raw: String): List<String> = raw
+            .split(" || ")
+            .map { it.trim().replace(Regex("""\s+"""), " ").lowercase() }
+            .filter { it.length >= 28 }
+        val segA = segments(noteA)
+        val segB = segments(noteB)
+        if (segA.isEmpty() || segB.isEmpty()) return false
+        return segA.any { a ->
+            segB.any { b -> a == b || a.startsWith(b) || b.startsWith(a) }
+        }
+    }
+
+    /**
      * Double-entry transfer reconciliation:
      * A TRANSFER (Account A -> Account B, amount X) naturally produces TWO bank alerts in the real world:
      *   1) Source leg: EXPENSE / debit SMS on Account A (same calendar day, cross-source)
@@ -551,8 +582,8 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
                     )
                     if (transferLeg) return@firstOrNull true
                     val compatibleType = ex.type == parsed.type ||
-                        (ex.type == TransactionType.TRANSFER && parsed.type == TransactionType.EXPENSE)
-                    compatibleType && hasExactReferenceMatch(ex.note, parsed.rawBody)
+                        (ex.type == TransactionType.TRANSFER && parsed.type == TransactionType.EXPENSE && ex.accountId == account.id)
+                    compatibleType && (hasExactReferenceMatch(ex.note, parsed.rawBody) || hasIdenticalSmsBodyMatch(ex.note, parsed.rawBody))
                 }
 
                 if (existingMatch != null) {
@@ -650,8 +681,8 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
             if (transferLeg) return@firstOrNull true
 
             val compatibleType = ex.type == parsed.type ||
-                (ex.type == TransactionType.TRANSFER && parsed.type == TransactionType.EXPENSE)
-            compatibleType && hasExactReferenceMatch(ex.note, parsed.rawBody)
+                (ex.type == TransactionType.TRANSFER && parsed.type == TransactionType.EXPENSE && ex.accountId == account.id)
+            compatibleType && (hasExactReferenceMatch(ex.note, parsed.rawBody) || hasIdenticalSmsBodyMatch(ex.note, parsed.rawBody))
         }
         if (existingMatch != null) {
             val mergedNote = listOf(parsed.rawBody.trim(), existingMatch.note.trim())
@@ -775,11 +806,16 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
                     (b.type == TransactionType.TRANSFER && a.type != TransactionType.TRANSFER &&
                         isTransferLegMatch(b, a.type, a.accountId, a.amount, a.timestamp, a.note, a.isFromSms, accountsById[a.accountId]?.type))
 
-                val compatibleTypes = a.type == b.type || transferLegMatch
+                val sameAccountTransferDebit =
+                    (a.type == TransactionType.TRANSFER && b.type == TransactionType.EXPENSE && a.accountId == b.accountId) ||
+                    (b.type == TransactionType.TRANSFER && a.type == TransactionType.EXPENSE && b.accountId == a.accountId)
+                val identicalSmsBody = (a.type == b.type || sameAccountTransferDebit) && hasIdenticalSmsBodyMatch(a.note, b.note)
+
+                val compatibleTypes = a.type == b.type || transferLegMatch || identicalSmsBody
                 if (!compatibleTypes) continue
 
                 val exactRef = hasExactReferenceMatch(a.note, b.note)
-                if (exactRef || transferLegMatch) {
+                if (exactRef || transferLegMatch || identicalSmsBody) {
                     // Always preserve TRANSFER as primary (keeps destination link); otherwise prefer SMS (real-time clock)
                     val (primary, dup) = when {
                         a.type == TransactionType.TRANSFER && b.type != TransactionType.TRANSFER -> a to b

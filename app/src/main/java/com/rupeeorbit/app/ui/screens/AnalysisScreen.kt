@@ -355,7 +355,7 @@ fun AnalysisScreen(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = tokens.heroSubPillBg,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+                    border = BorderStroke(1.dp, tokens.heroBorderColor.copy(alpha = 0.65f))
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),

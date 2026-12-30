@@ -1,5 +1,6 @@
 package com.rupeeorbit.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -61,6 +62,10 @@ fun AccountsScreen(
         selectedAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
     }
 
+    BackHandler(enabled = selectedAccount != null) {
+        selectedAccountId = null
+    }
+
     if (selectedAccount != null) {
         AccountDetailScreen(
             account = selectedAccount,
@@ -105,13 +110,13 @@ fun AccountsScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "PORTFOLIO VAULT",
+                            text = "PORTFOLIO",
                             style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 2.sp,
-                            color = tokens.goldAccent
+                            letterSpacing = 1.8.sp,
+                            color = tokens.accentColor
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Vault", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+                            Text("Accounts", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
                             PrivacyEyeButton(hidden = amountsHidden, onToggle = onToggleAmountsHidden)
                         }
                     }
@@ -187,7 +192,7 @@ fun AccountsScreen(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(Color.White.copy(alpha = 0.08f)),
+                                .background(tokens.heroBorderColor.copy(alpha = 0.45f)),
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             if (absAssets > 0.0) {
@@ -205,7 +210,7 @@ fun AccountsScreen(
                                         .weight(1f - assetWeight)
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(Color(0xFFFF3B30))
+                                        .background(tokens.spendColor)
                                 )
                             }
                         }
@@ -217,7 +222,7 @@ fun AccountsScreen(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
                             color = tokens.heroSubPillBg,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+                            border = BorderStroke(1.dp, tokens.heroBorderColor.copy(alpha = 0.65f))
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -231,18 +236,18 @@ fun AccountsScreen(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
                             color = tokens.heroSubPillBg,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+                            border = BorderStroke(1.dp, tokens.heroBorderColor.copy(alpha = 0.65f))
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
+                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(tokens.spendColor))
                                     Text("CARDS & LOANS", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp, color = tokens.heroContentSecondary)
                                 }
                                 Text(
                                     text = displayRupee(liabilities),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Black,
-                                    color = if (liabilities > 0.0) Color(0xFFFF3B30) else tokens.incomeColor
+                                    color = if (liabilities > 0.0) tokens.spendColor else tokens.incomeColor
                                 )
                             }
                         }
@@ -684,8 +689,8 @@ private fun AccountDetailScreen(
                         if (account.type == AccountType.LOAN || account.type == AccountType.CREDIT_CARD) {
                             Surface(
                                 onClick = onPayLoanEmi,
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.White.copy(alpha = 0.2f)
+                                shape = RoundedCornerShape(10.dp),
+                                color = tokens.accentColor
                             ) {
                                 Text(
                                     text = if (account.type == AccountType.LOAN) "Pay EMI" else "Pay Bill",

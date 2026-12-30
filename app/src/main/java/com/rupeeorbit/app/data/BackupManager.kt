@@ -215,6 +215,7 @@ object BackupManager {
                         put("accountId", t.accountId)
                         if (t.toAccountId != null) put("toAccountId", t.toAccountId)
                         put("timestamp", t.timestamp)
+                        if (!t.sourceSmsHash.isNullOrBlank()) put("sourceSmsHash", t.sourceSmsHash)
                         put("isFromSms", t.isFromSms); put("isFromScheduled", t.isFromScheduled)
                     })
                 }
@@ -246,15 +247,40 @@ object BackupManager {
         return root.toString(2)
     }
 
+    fun writeBackupToDriveCache(context: Context, snapshot: BackupSnapshot): Uri {
+        val dir = java.io.File(context.cacheDir, "drive_backup").apply { mkdirs() }
+        val file = java.io.File(dir, GoogleDriveApiClient.BACKUP_FILE_NAME)
+        val json = buildBackupJsonString(snapshot)
+        file.writeText(json, Charsets.UTF_8)
+        return androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+    }
+
     fun exportFullBackupJson(context: Context, uri: Uri, snapshot: BackupSnapshot) {
         val json = buildBackupJsonString(snapshot)
-        val outStream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
-            ?: context.contentResolver.openOutputStream(uri, "w")
-            ?: context.contentResolver.openOutputStream(uri)
-        outStream?.use { out ->
-            out.write(json.toByteArray(Charsets.UTF_8))
-            out.flush()
-        } ?: error("Unable to save Google Drive backup")
+        val bytes = json.toByteArray(Charsets.UTF_8)
+        // Cloud DocumentProviders (like Google Drive SAF) work most reliably with "w" + explicit flush & close.
+        val modes = listOf("wt", "w", null)
+        var lastErr: Throwable? = null
+        for (mode in modes) {
+            val wrote = runCatching {
+                val stream = if (mode != null) {
+                    context.contentResolver.openOutputStream(uri, mode)
+                } else {
+                    context.contentResolver.openOutputStream(uri)
+                } ?: error("Null output stream for mode=$mode")
+                stream.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                }
+                true
+            }.onFailure { lastErr = it }.getOrDefault(false)
+            if (wrote) return
+        }
+        throw IllegalStateException("Unable to write to Google Drive backup: ${lastErr?.localizedMessage}", lastErr)
     }
 
     fun parseFullBackupJson(context: Context, uri: Uri): BackupSnapshot {
@@ -315,6 +341,7 @@ object BackupManager {
                     accountId = o.getLong("accountId"),
                     toAccountId = if (o.has("toAccountId")) o.getLong("toAccountId") else null,
                     timestamp = o.optLong("timestamp", System.currentTimeMillis()),
+                    sourceSmsHash = o.optString("sourceSmsHash", "").ifBlank { null },
                     isFromSms = o.optBoolean("isFromSms", false),
                     isFromScheduled = o.optBoolean("isFromScheduled", false)
                 )

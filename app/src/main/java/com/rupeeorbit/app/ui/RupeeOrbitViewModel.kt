@@ -19,6 +19,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class BackupSyncStatus {
+    SYNCED,
+    IN_PROGRESS,
+    FAILED,
+    NOT_CONNECTED
+}
+
 class RupeeOrbitViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = RupeeOrbitRepository.getInstance(application)
 
@@ -43,6 +50,12 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _busyMessage = MutableStateFlow<String?>(null)
     val busyMessage: StateFlow<String?> = _busyMessage.asStateFlow()
+
+    private val _isDriveBackupBusy = MutableStateFlow(false)
+    val isDriveBackupBusy: StateFlow<Boolean> = _isDriveBackupBusy.asStateFlow()
+
+    private val _lastBackupError = MutableStateFlow<String?>(null)
+    val lastBackupError: StateFlow<String?> = _lastBackupError.asStateFlow()
 
     fun clearStatusBanner() { _statusBanner.value = null }
     fun showMessage(msg: String) { _statusBanner.value = msg }
@@ -84,6 +97,7 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setGoogleAccountEmail(email: String) {
         repo.setGoogleAccountEmail(email)
+        _lastBackupError.value = null
         showMessage(if (email.isBlank()) "Signed out of Google account" else "Connected: $email")
     }
 
@@ -296,21 +310,50 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    // Direct Google Drive REST API v3 Backup -> My Drive / RupeeOrbit_backup / RupeeOrbit_Backup.json
-    fun backupToGoogleDriveApi(accessToken: String) {
+    // Prepare private cached JSON backup for direct upload via the official Google Drive Android app (no OAuth, never touches Downloads!)
+    fun prepareBackupForDriveApp(onReady: (Uri) -> Unit) {
         if (_busyMessage.value != null) return
         viewModelScope.launch {
-            _busyMessage.value = "Backing up to Drive/RupeeOrbit_backup..."
+            _busyMessage.value = "Preparing backup for Google Drive..."
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val ctx = getApplication<Application>()
+                    BackupManager.writeBackupToDriveCache(ctx, repo.exportSnapshot())
+                }
+            }
+            _busyMessage.value = null
+            outcome.onSuccess { uri ->
+                onReady(uri)
+            }.onFailure { err ->
+                showMessage("Could not prepare Drive backup: ${err.localizedMessage}")
+            }
+        }
+    }
+
+    fun markDriveUploadSent() {
+        val stamp = com.rupeeorbit.app.util.Formatters.dateTimeShort(System.currentTimeMillis())
+        repo.recordBackupTimestamp("Uploaded $stamp • Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}")
+        showMessage("Sent to Google Drive — save inside '${GoogleDriveApiClient.BACKUP_FOLDER_NAME}'")
+    }
+
+    // Direct Google Drive REST API v3 Backup -> My Drive / Rupee Orbit Wallet Backup / RupeeOrbit_Backup.json
+    fun backupToGoogleDriveApi(accessToken: String) {
+        if (_busyMessage.value != null) return
+        val email = googleAccountEmail.value
+        val folderName = GoogleDriveApiClient.BACKUP_FOLDER_NAME
+        viewModelScope.launch {
+            _busyMessage.value = "Backing up to Drive/$folderName..."
             val msg = withContext(Dispatchers.IO) {
                 runCatching {
                     val json = BackupManager.buildBackupJsonString(repo.exportSnapshot())
                     val res = GoogleDriveApiClient.uploadBackupToFolder(accessToken, json)
                     val stamp = com.rupeeorbit.app.util.Formatters.dateTimeShort(System.currentTimeMillis())
-                    repo.recordBackupTimestamp("Synced $stamp • Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}/${GoogleDriveApiClient.BACKUP_FILE_NAME}")
+                    repo.recordBackupTimestamp("Synced $stamp • Drive/$folderName/${GoogleDriveApiClient.BACKUP_FILE_NAME}")
+                    val acctLabel = if (email.isNotBlank()) " ($email)" else ""
                     when {
-                        res.folderCreated -> "Created Google Drive folder '${GoogleDriveApiClient.BACKUP_FOLDER_NAME}' & saved backup!"
-                        res.fileOverwritten -> "Updated backup inside Google Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}!"
-                        else -> "Saved backup inside Google Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}!"
+                        res.folderCreated -> "Created '$folderName' in Google Drive$acctLabel & saved backup!"
+                        res.fileOverwritten -> "Updated backup in Google Drive/$folderName$acctLabel!"
+                        else -> "Saved backup in Google Drive/$folderName$acctLabel!"
                     }
                 }.getOrElse { "Google Drive backup failed: ${it.localizedMessage}" }
             }
@@ -319,26 +362,27 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    // Direct Google Drive REST API v3 Restore <- My Drive / RupeeOrbit_backup / RupeeOrbit_Backup.json
+    // Direct Google Drive REST API v3 Restore <- My Drive / Rupee Orbit Wallet Backup / RupeeOrbit_Backup.json
     fun restoreFromGoogleDriveApi(accessToken: String, onNotFoundFallback: (() -> Unit)? = null) {
         if (_busyMessage.value != null) return
+        val folderName = GoogleDriveApiClient.BACKUP_FOLDER_NAME
         viewModelScope.launch {
-            _busyMessage.value = "Restoring from Drive/RupeeOrbit_backup..."
+            _busyMessage.value = "Restoring from Drive/$folderName..."
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     val json = GoogleDriveApiClient.downloadBackupFromFolder(accessToken)
                     if (json == null) {
-                        false to "No backup found in Google Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}"
+                        false to "No backup found in Google Drive/$folderName"
                     } else {
                         val snapshot = BackupManager.parseFullBackupJsonString(json)
                         val added = repo.runInBatch(refreshAfter = true) { repo.restoreFromSnapshot(snapshot) }
-                        true to "Restored from Google Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME} ($added new txns)"
+                        true to "Restored from Google Drive/$folderName ($added new txns)"
                     }
                 }.getOrElse { false to "Google Drive restore failed: ${it.localizedMessage}" }
             }
             _busyMessage.value = null
             if (!outcome.first && outcome.second.startsWith("No backup found") && onNotFoundFallback != null) {
-                showMessage("${outcome.second} — pick a backup file instead")
+                showMessage("${outcome.second} — pick a backup file from Google Drive instead")
                 onNotFoundFallback()
             } else {
                 showMessage(outcome.second)
@@ -346,10 +390,22 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    // Google Drive JSON Backup & Restore (SAF fallback, overwrites same file via persisted SAF URI!)
+    // Strict Google Drive SAF backup: NEVER allows saving to local Downloads or local phone storage!
     fun backupToGoogleDrive(uri: Uri, persistPermission: Boolean = true, onNeedPicker: (() -> Unit)? = null) {
         if (_busyMessage.value != null) return
+        if (!GoogleDriveApiClient.isGoogleDriveDocumentUri(uri)) {
+            // Delete the empty placeholder created in local storage/Downloads if Android just created one
+            runCatching {
+                android.provider.DocumentsContract.deleteDocument(getApplication<Application>().contentResolver, uri)
+            }
+            val errMsg = "Blocked saving to local Downloads. Please select Google Drive (☰ → Drive → My Drive → ${GoogleDriveApiClient.BACKUP_FOLDER_NAME})."
+            _lastBackupError.value = "Local Downloads blocked — choose Google Drive"
+            showMessage(errMsg)
+            return
+        }
         viewModelScope.launch {
+            _isDriveBackupBusy.value = true
+            _lastBackupError.value = null
             _busyMessage.value = "Syncing backup to Google Drive..."
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -364,18 +420,28 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
                         repo.setBackupFileUri(uri.toString())
                     }
                     BackupManager.exportFullBackupJson(ctx, uri, repo.exportSnapshot())
-                    repo.recordBackupTimestamp("Synced ${com.rupeeorbit.app.util.Formatters.dateTimeShort(System.currentTimeMillis())} • RupeeOrbit_Backup.json")
-                    true to "Backup updated in Google Drive (same file overwritten)!"
+                    repo.recordBackupTimestamp("Synced ${com.rupeeorbit.app.util.Formatters.dateTimeShort(System.currentTimeMillis())} • Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}")
+                    true to if (persistPermission) {
+                        "Google Drive file linked & backed up! Future backups will sync silently."
+                    } else {
+                        "Backed up silently to Google Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}!"
+                    }
                 }.getOrElse {
                     if (!persistPermission) {
                         repo.setBackupFileUri("")
                         false to null
                     } else {
-                        false to "Backup failed: ${it.localizedMessage}"
+                        false to "Google Drive backup failed: ${it.localizedMessage}"
                     }
                 }
             }
+            _isDriveBackupBusy.value = false
             _busyMessage.value = null
+            if (!result.first) {
+                _lastBackupError.value = result.second ?: "Linked Drive file expired — re-link to sync"
+            } else {
+                _lastBackupError.value = null
+            }
             if (!result.first && !persistPermission && onNeedPicker != null) {
                 onNeedPicker()
             } else {
@@ -384,27 +450,66 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun restoreFromGoogleDrive(uri: Uri) {
+    /**
+     * Automatically finds the linked Google Drive backup file ("RupeeOrbit_Backup.json")
+     * from either the saved Drive URI or Android's persisted Drive URI grants (zero picker!).
+     */
+    fun findAutoRestoreDriveUri(): Uri? {
+        val ctx = getApplication<Application>()
+        val saved = repo.backupFileUri.value.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (saved != null && GoogleDriveApiClient.isGoogleDriveDocumentUri(saved)) {
+            return saved
+        }
+        // Search persisted Google Drive URI grants by filename "RupeeOrbit_Backup.json"
+        val targetName = GoogleDriveApiClient.BACKUP_FILE_NAME
+        return runCatching {
+            val persisted = ctx.contentResolver.persistedUriPermissions
+                .filter { it.isReadPermission && GoogleDriveApiClient.isGoogleDriveDocumentUri(it.uri) }
+            val exactMatch = persisted.firstOrNull { perm ->
+                val displayName = queryDisplayName(ctx, perm.uri)
+                displayName.equals(targetName, ignoreCase = true) ||
+                    (displayName.contains("rupeeorbit", ignoreCase = true) && displayName.endsWith(".json", ignoreCase = true))
+            }
+            exactMatch?.uri ?: persisted.firstOrNull()?.uri
+        }.getOrNull()
+    }
+
+    private fun queryDisplayName(ctx: Application, uri: Uri): String {
+        return runCatching {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0).orEmpty() else ""
+            }.orEmpty()
+        }.getOrDefault("")
+    }
+
+    fun restoreFromGoogleDrive(uri: Uri, onNeedPicker: (() -> Unit)? = null) {
         if (_busyMessage.value != null) return
         viewModelScope.launch {
-            _busyMessage.value = "Restoring Google Drive backup..."
-            val msg = withContext(Dispatchers.IO) {
+            _busyMessage.value = "Restoring ${GoogleDriveApiClient.BACKUP_FILE_NAME} from Google Drive..."
+            val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     val ctx = getApplication<Application>()
                     val snapshot = BackupManager.parseFullBackupJson(ctx, uri)
                     val added = repo.runInBatch(refreshAfter = true) { repo.restoreFromSnapshot(snapshot) }
-                    runCatching {
-                        ctx.contentResolver.takePersistableUriPermission(
-                            uri,
-                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        )
-                        repo.setBackupFileUri(uri.toString())
+                    if (GoogleDriveApiClient.isGoogleDriveDocumentUri(uri)) {
+                        runCatching {
+                            ctx.contentResolver.takePersistableUriPermission(
+                                uri,
+                                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            )
+                            repo.setBackupFileUri(uri.toString())
+                        }
                     }
-                    "Restored backup from Google Drive ($added new txns)"
-                }.getOrElse { "Restore failed: ${it.localizedMessage}" }
+                    true to "Auto-restored ${GoogleDriveApiClient.BACKUP_FILE_NAME} from Google Drive ($added new txns)"
+                }.getOrElse { false to "Restore failed: ${it.localizedMessage}" }
             }
             _busyMessage.value = null
-            showMessage(msg)
+            if (!outcome.first && onNeedPicker != null) {
+                showMessage("Could not read linked Drive file — select ${GoogleDriveApiClient.BACKUP_FILE_NAME} in Google Drive")
+                onNeedPicker()
+            } else {
+                showMessage(outcome.second)
+            }
         }
     }
 }

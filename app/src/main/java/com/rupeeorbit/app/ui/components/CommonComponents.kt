@@ -37,7 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
 import com.rupeeorbit.app.ui.theme.OrbitColors
@@ -56,11 +58,13 @@ fun displayCompactRupee(amount: Double): String =
 @Composable
 fun PrivacyEyeButton(
     hidden: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val tokens = LocalOrbitTokens.current
     Surface(
         onClick = onToggle,
+        modifier = modifier,
         shape = CircleShape,
         color = tokens.cardBg,
         border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorder)
@@ -122,6 +126,193 @@ fun accountTypeIcon(type: AccountType): ImageVector = when (type) {
 }
 
 @Composable
+fun OrbitBrandMark(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp
+) {
+    val tokens = LocalOrbitTokens.current
+    Canvas(modifier = modifier.size(size)) {
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val outerR = this.size.minDimension * 0.42f
+        val innerR = this.size.minDimension * 0.20f
+        val strokeW = (this.size.minDimension * 0.085f).coerceAtLeast(1.5.dp.toPx())
+
+        // Outer Orbit Ring
+        drawCircle(
+            color = tokens.accentColor,
+            radius = outerR,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW)
+        )
+        // Inner Core Ring
+        drawCircle(
+            color = tokens.goldAccent,
+            radius = innerR,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW * 0.8f)
+        )
+        // Orbiting Planet Dot (top-right at -42 deg)
+        val angleRad = Math.toRadians(-42.0)
+        val dotX = cx + (outerR * cos(angleRad)).toFloat()
+        val dotY = cy + (outerR * sin(angleRad)).toFloat()
+        drawCircle(
+            color = tokens.goldAccent,
+            radius = strokeW * 1.35f,
+            center = Offset(dotX, dotY)
+        )
+    }
+}
+
+@Composable
+fun OrbitPaceRing(
+    spendProgress: Float,
+    monthPace: Float,
+    centerValue: String,
+    centerCaption: String = "ORBIT",
+    ringColor: Color,
+    modifier: Modifier = Modifier.size(104.dp)
+) {
+    val tokens = LocalOrbitTokens.current
+    val trackOuter = if (tokens.isDark) Color.White.copy(alpha = 0.09f) else Color(0xFFE7EAE8)
+    val trackInner = tokens.goldAccent.copy(alpha = if (tokens.isDark) 0.22f else 0.26f)
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+            val outerStroke = 7.dp.toPx()
+            val outerInset = outerStroke / 2f
+            val outerSize = Size(size.width - outerStroke, size.height - outerStroke)
+            val center = Offset(size.width / 2f, size.height / 2f)
+
+            // Outer budget track & active spend arc
+            drawArc(
+                color = trackOuter,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(outerInset, outerInset),
+                size = outerSize,
+                style = Stroke(width = outerStroke, cap = StrokeCap.Round)
+            )
+            val sweep = (spendProgress.coerceIn(0f, 1f) * 360f).coerceAtLeast(if (spendProgress > 0f) 6f else 0f)
+            if (sweep > 0f) {
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = Offset(outerInset, outerInset),
+                    size = outerSize,
+                    style = Stroke(width = outerStroke, cap = StrokeCap.Round)
+                )
+            }
+
+            // Inner concentric calendar-pace orbit ring + Copper planet dot
+            val innerR = (size.minDimension / 2f) - outerStroke - 7.dp.toPx()
+            if (innerR > 10f) {
+                drawCircle(
+                    color = trackInner,
+                    radius = innerR,
+                    center = center,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+                val paceAngleDeg = -90.0 + (monthPace.coerceIn(0f, 1f) * 360.0)
+                val paceRad = Math.toRadians(paceAngleDeg)
+                val dotCenter = Offset(
+                    x = center.x + (innerR * cos(paceRad)).toFloat(),
+                    y = center.y + (innerR * sin(paceRad)).toFloat()
+                )
+                drawCircle(
+                    color = tokens.goldAccent.copy(alpha = 0.28f),
+                    radius = 6.5.dp.toPx(),
+                    center = dotCenter
+                )
+                drawCircle(
+                    color = tokens.goldAccent,
+                    radius = 3.5.dp.toPx(),
+                    center = dotCenter
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = centerValue,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+                color = tokens.heroContentPrimary
+            )
+            Text(
+                text = centerCaption,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 8.sp,
+                letterSpacing = 1.4.sp,
+                color = tokens.heroContentSecondary
+            )
+        }
+    }
+}
+
+@Composable
+fun CashflowSparkline(
+    values: List<Double>,
+    lineColor: Color,
+    modifier: Modifier = Modifier
+        .fillMaxWidth()
+        .height(42.dp)
+) {
+    val safeValues = remember(values) {
+        when {
+            values.isEmpty() -> listOf(0.0, 0.0, 0.0, 0.0)
+            values.size == 1 -> listOf(0.0, values.first())
+            else -> values
+        }
+    }
+    Canvas(modifier = modifier) {
+        val maxV = safeValues.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+        val padTop = 5.dp.toPx()
+        val padBottom = 4.dp.toPx()
+        val usableH = (size.height - padTop - padBottom).coerceAtLeast(4f)
+        val stepX = if (safeValues.size > 1) size.width / (safeValues.size - 1).toFloat() else size.width
+
+        val pts = safeValues.mapIndexed { idx, v ->
+            val x = idx * stepX
+            val y = padTop + usableH * (1f - (v / maxV).toFloat().coerceIn(0f, 1f))
+            Offset(x, y)
+        }
+
+        val linePath = Path().apply {
+            moveTo(pts.first().x, pts.first().y)
+            for (i in 1 until pts.size) {
+                val prev = pts[i - 1]
+                val curr = pts[i]
+                val midX = (prev.x + curr.x) / 2f
+                cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+            }
+        }
+        val fillPath = Path().apply {
+            addPath(linePath)
+            lineTo(pts.last().x, size.height)
+            lineTo(pts.first().x, size.height)
+            close()
+        }
+
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.0f))
+            )
+        )
+        drawPath(
+            path = linePath,
+            color = lineColor,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        val last = pts.last()
+        drawCircle(color = lineColor.copy(alpha = 0.25f), radius = 5.5.dp.toPx(), center = last)
+        drawCircle(color = lineColor, radius = 3.dp.toPx(), center = last)
+    }
+}
+
+@Composable
 fun SectionOverline(
     text: String,
     modifier: Modifier = Modifier,
@@ -133,18 +324,17 @@ fun SectionOverline(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Box(
                 modifier = Modifier
-                    .width(3.dp)
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .size(6.dp)
+                    .clip(CircleShape)
                     .background(tokens.goldAccent)
             )
             Text(
                 text = text.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 2.sp,
+                letterSpacing = 1.8.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -165,46 +355,39 @@ fun NeoPopButton(
     val tokens = LocalOrbitTokens.current
     val bg = containerColor ?: tokens.pillActiveBg
     val fg = contentColor ?: tokens.pillActiveText
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = modifier
-            .padding(bottom = 3.dp, end = 2.dp)
-    ) {
-        // Subtle tactile plinth behind button (CRED-inspired, softened for RupeeOrbit)
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 2.dp, y = 3.dp)
-                .clip(shape)
-                .background(if (tokens.isDark) tokens.goldAccent.copy(alpha = if (enabled) 0.45f else 0.12f) else tokens.cardPlinthColor.copy(alpha = if (enabled) 0.85f else 0.25f))
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = shape,
+        color = if (enabled) bg else bg.copy(alpha = 0.4f),
+        shadowElevation = if (enabled && !tokens.isDark) 2.dp else 0.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (tokens.isDark) Color.White.copy(alpha = 0.14f) else bg.copy(alpha = 0.15f)
         )
-        Surface(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-            shape = shape,
-            color = if (enabled) bg else bg.copy(alpha = 0.4f),
-            border = BorderStroke(1.dp, if (tokens.isDark) Color.White.copy(alpha = 0.15f) else tokens.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (icon != null) {
-                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.6.sp,
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -212,14 +395,13 @@ fun NeoPopButton(
 @Composable
 fun SoftCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = 16.dp,
     containerColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    // Crisp architectural radius (CRED-inspired sharpness with RupeeOrbit's refined 12-14dp chamfer)
-    val sculptedRadius = cornerRadius.coerceAtMost(16.dp)
+    val sculptedRadius = cornerRadius.coerceAtMost(18.dp)
     val shape = RoundedCornerShape(sculptedRadius)
     Surface(
         modifier = modifier
@@ -227,11 +409,12 @@ fun SoftCard(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = containerColor ?: tokens.cardBg,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        shadowElevation = if (tokens.isDark) 0.dp else 2.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
             width = tokens.cardBorderWidth,
-            color = if (tokens.isDark) tokens.cardBorder else tokens.cardBorder.copy(alpha = 0.18f)
+            color = tokens.cardBorder
         )
     ) {
         Column(content = content)
@@ -241,44 +424,40 @@ fun SoftCard(
 @Composable
 fun HeroBannerCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    val sculptedRadius = cornerRadius.coerceAtMost(18.dp)
+    val sculptedRadius = cornerRadius.coerceAtMost(20.dp)
     val shape = RoundedCornerShape(sculptedRadius)
     Box(
         modifier = modifier
-            .shadow(if (tokens.isDark) 6.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f))
             .clip(shape)
             .background(tokens.heroBrush)
             .border(
                 width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        tokens.goldAccent.copy(alpha = 0.55f),
-                        tokens.heroBorderColor,
-                        tokens.goldAccent.copy(alpha = 0.2f)
-                    )
-                ),
+                color = tokens.heroBorderColor,
                 shape = shape
             )
     ) {
-        // Signature RupeeOrbit subtle corner orbital arc accent
+        // Subtle RupeeOrbit concentric orbital telemetry arcs (adapts cleanly to Light & Dark!)
         Canvas(modifier = Modifier.matchParentSize()) {
+            val arcAlpha = if (tokens.isDark) 0.12f else 0.10f
+            val center = Offset(size.width * 0.94f, size.height * 0.10f)
             drawCircle(
-                color = tokens.goldAccent.copy(alpha = 0.06f),
-                radius = size.minDimension * 0.72f,
-                center = Offset(size.width * 0.94f, size.height * 0.1f)
+                color = tokens.accentColor.copy(alpha = arcAlpha),
+                radius = size.minDimension * 0.66f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
             )
             drawCircle(
-                color = tokens.goldAccent.copy(alpha = 0.12f),
-                radius = size.minDimension * 0.72f,
-                center = Offset(size.width * 0.94f, size.height * 0.1f),
+                color = tokens.goldAccent.copy(alpha = arcAlpha * 1.1f),
+                radius = size.minDimension * 0.42f,
+                center = center,
                 style = Stroke(width = 1.dp.toPx())
             )
         }
-        Column(modifier = Modifier.fillMaxWidth().padding(20.dp), content = content)
+        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), content = content)
     }
 }
 
@@ -749,10 +928,10 @@ fun SmallTagChip(text: String, color: Color) {
 }
 
 enum class MainTab(val label: String, val icon: ImageVector) {
-    HOME("PULSE", Icons.Rounded.SpaceDashboard),
-    ANALYSIS("INSIGHTS", Icons.Rounded.DonutLarge),
-    ACCOUNTS("VAULT", Icons.Rounded.CreditCard),
-    MORE("STUDIO", Icons.Rounded.GridView)
+    HOME("Home", Icons.Rounded.SpaceDashboard),
+    ANALYSIS("Insights", Icons.Rounded.DonutLarge),
+    ACCOUNTS("Accounts", Icons.Rounded.CreditCard),
+    MORE("More", Icons.Rounded.GridView)
 }
 
 @Composable
@@ -762,7 +941,10 @@ fun RupeeOrbitBottomBar(
     onAddClick: () -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    // Signature RupeeOrbit Asymmetric Floating Dock: Detached Obsidian Capsule + Sculpted NeoPOP Squircle Action Button
+    val dockShape = RoundedCornerShape(if (tokens.isDark) 16.dp else 28.dp)
+    val fabShape = RoundedCornerShape(if (tokens.isDark) 16.dp else 28.dp)
+
+    // Hybrid Orbit Minimal (frosted capsule + circle +) x Modern Finance (precision dock + glowing bar + squircle +)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -773,13 +955,10 @@ fun RupeeOrbitBottomBar(
     ) {
         Surface(
             modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(20.dp),
+            shape = dockShape,
             color = tokens.navBarBg,
-            shadowElevation = if (tokens.isDark) 8.dp else 10.dp,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (tokens.isDark) tokens.cardBorder else tokens.cardBorder.copy(alpha = 0.22f)
-            )
+            shadowElevation = if (tokens.isDark) 6.dp else 8.dp,
+            border = BorderStroke(1.dp, tokens.cardBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -788,31 +967,27 @@ fun RupeeOrbitBottomBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MainTab.entries.forEach { tab ->
-                    BottomNavItem(tab, selectedTab == tab, Modifier.weight(1f)) { onSelectTab(tab) }
+                    val tabModifier = when (tab) {
+                        MainTab.ANALYSIS -> Modifier.weight(1f).spotlightTarget(SpotlightTarget.TAB_INSIGHTS)
+                        MainTab.ACCOUNTS -> Modifier.weight(1f).spotlightTarget(SpotlightTarget.TAB_ACCOUNTS)
+                        else -> Modifier.weight(1f)
+                    }
+                    BottomNavItem(tab, selectedTab == tab, tabModifier) { onSelectTab(tab) }
                 }
             }
         }
 
-        // Detached NeoPOP Squircle "+" Action Button with subtle tactile plinth
-        Box(modifier = Modifier.padding(bottom = 2.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .offset(x = 2.dp, y = 3.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(tokens.goldAccent.copy(alpha = if (tokens.isDark) 0.55f else 0.75f))
-            )
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(tokens.fabBrush)
-                    .border(1.dp, if (tokens.isDark) Color.White.copy(alpha = 0.2f) else tokens.cardBorder, RoundedCornerShape(16.dp))
-                    .clickable(onClick = onAddClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add Transaction", tint = tokens.fabIconTint, modifier = Modifier.size(26.dp))
-            }
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .spotlightTarget(SpotlightTarget.ADD_FAB)
+                .shadow(if (tokens.isDark) 8.dp else 6.dp, fabShape, ambientColor = tokens.accentColor.copy(alpha = 0.4f))
+                .clip(fabShape)
+                .background(tokens.fabBrush)
+                .clickable(onClick = onAddClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add Transaction", tint = tokens.fabIconTint, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -825,14 +1000,12 @@ private fun BottomNavItem(
     onClick: () -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
-    val activeBg = if (selected) tokens.goldAccent.copy(alpha = if (tokens.isDark) 0.14f else 0.15f) else Color.Transparent
-    val color = if (selected) tokens.navActiveTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+    val color = if (selected) tokens.navActiveTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(activeBg)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 7.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(imageVector = tab.icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(20.dp))
@@ -840,10 +1013,18 @@ private fun BottomNavItem(
         Text(
             text = tab.label,
             fontSize = 9.sp,
-            letterSpacing = 0.9.sp,
-            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = color,
             maxLines = 1
+        )
+        Spacer(Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .width(if (selected) 16.dp else 0.dp)
+                .height(2.dp)
+                .clip(CircleShape)
+                .background(if (selected) tokens.accentColor else Color.Transparent)
         )
     }
 }

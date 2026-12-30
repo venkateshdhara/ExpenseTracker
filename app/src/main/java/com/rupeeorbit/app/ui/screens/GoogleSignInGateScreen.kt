@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rupeeorbit.app.ui.components.HeroBannerCard
 import com.rupeeorbit.app.ui.components.NeoPopButton
+import com.rupeeorbit.app.ui.components.OrbitBrandMark
 import com.rupeeorbit.app.ui.components.SoftCard
 import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
 
@@ -37,6 +38,7 @@ fun GoogleSignInGateScreen(
     val tokens = LocalOrbitTokens.current
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Box(
@@ -64,26 +66,15 @@ fun GoogleSignInGateScreen(
                 ) {
                     Surface(
                         modifier = Modifier.size(82.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = tokens.cardBg,
-                        border = BorderStroke(1.2.dp, tokens.goldAccent.copy(alpha = 0.65f))
+                        border = BorderStroke(1.2.dp, tokens.accentColor.copy(alpha = 0.45f))
                     ) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0xFF1C1C22), Color(0xFF101014))
-                                    )
-                                ),
+                            modifier = Modifier.fillMaxSize().background(tokens.heroBrush),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountBalanceWallet,
-                                contentDescription = "RupeeOrbit",
-                                tint = tokens.goldAccent,
-                                modifier = Modifier.size(38.dp)
-                            )
+                            OrbitBrandMark(size = 44.dp)
                         }
                     }
 
@@ -127,7 +118,7 @@ fun GoogleSignInGateScreen(
                             icon = Icons.Rounded.CloudDone,
                             tint = Color(0xFF0EA5E9),
                             title = "Dedicated Drive Backup Folder",
-                            subtitle = "Automatically backs up inside Google Drive/RupeeOrbit_backup daily at 8:00 AM."
+                            subtitle = "Automatically backs up inside Google Drive/Rupee Orbit Wallet Backup daily at 8:00 AM."
                         )
                         HorizontalDivider(color = tokens.cardBorder.copy(alpha = 0.45f))
                         LoginBenefitRow(

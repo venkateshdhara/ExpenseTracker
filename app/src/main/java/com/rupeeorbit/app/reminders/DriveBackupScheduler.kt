@@ -5,7 +5,14 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.rupeeorbit.app.MainActivity
+import com.rupeeorbit.app.R
 import com.rupeeorbit.app.data.BackupManager
 import com.rupeeorbit.app.data.GoogleDriveApiClient
 import com.rupeeorbit.app.data.RupeeOrbitDatabase
@@ -16,6 +23,7 @@ import java.util.Calendar
 
 object DailyDriveBackupScheduler {
     private const val REQ_CODE = 70_001
+    private const val BACKUP_REMINDER_NOTIF_ID = 70_002
 
     fun scheduleDaily8Am(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -48,6 +56,36 @@ object DailyDriveBackupScheduler {
         )
         if (pi != null) alarmManager.cancel(pi)
     }
+
+    fun showDailyUploadReminder(context: Context, googleEmail: String) {
+        NotificationHelper.ensureChannels(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_LAUNCH_DRIVE_BACKUP, true)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            BACKUP_REMINDER_NOTIF_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val msg = "Tap to upload ${GoogleDriveApiClient.BACKUP_FILE_NAME} directly to $googleEmail → ${GoogleDriveApiClient.BACKUP_FOLDER_NAME}."
+        val notif = NotificationCompat.Builder(context, NotificationHelper.CHANNEL_DEBT)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Daily Google Drive Backup")
+            .setContentText(msg)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(BACKUP_REMINDER_NOTIF_ID, notif) }
+    }
 }
 
 class DailyDriveBackupReceiver : BroadcastReceiver() {
@@ -64,35 +102,24 @@ class DailyDriveBackupReceiver : BroadcastReceiver() {
                 val repo = RupeeOrbitRepository.getInstance(appCtx)
                 val snapshot = repo.exportSnapshot()
 
-                // 1. Primary: Direct Google Drive REST API v3 -> My Drive / RupeeOrbit_backup / RupeeOrbit_Backup.json
-                val uploadedViaApi = runCatching {
-                    val auth = GoogleDriveApiClient.authorizeBlocking(appCtx, googleEmail)
-                    val token = auth.accessToken
-                    if (!auth.hasResolution() && !token.isNullOrBlank()) {
-                        val json = BackupManager.buildBackupJsonString(snapshot)
-                        GoogleDriveApiClient.uploadBackupToFolder(token, json)
+                // If a verified Google Drive document URI was linked, overwrite it silently; otherwise send a 1-tap Drive upload reminder.
+                val uriStr = db.getSetting("backup_file_uri", "")
+                val parsedUri = uriStr.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                val synced = if (parsedUri != null && GoogleDriveApiClient.isGoogleDriveDocumentUri(parsedUri)) {
+                    runCatching {
+                        BackupManager.exportFullBackupJson(appCtx, parsedUri, snapshot)
                         repo.recordBackupTimestamp(
-                            "Auto-backed up ${Formatters.dateTimeShort(System.currentTimeMillis())} • Drive/RupeeOrbit_backup"
+                            "Auto-backed up ${Formatters.dateTimeShort(System.currentTimeMillis())} • Drive/${GoogleDriveApiClient.BACKUP_FOLDER_NAME}"
                         )
                         true
-                    } else {
-                        false
-                    }
-                }.getOrDefault(false)
-
-                // 2. Fallback: Persisted SAF URI if Drive API consent isn't configured yet
-                if (!uploadedViaApi) {
-                    val uriStr = db.getSetting("backup_file_uri", "")
-                    if (uriStr.isNotBlank()) {
-                        runCatching {
-                            BackupManager.exportFullBackupJson(appCtx, Uri.parse(uriStr), snapshot)
-                            repo.recordBackupTimestamp(
-                                "Auto-backed up ${Formatters.dateTimeShort(System.currentTimeMillis())} • RupeeOrbit_Backup.json"
-                            )
-                        }
-                    }
+                    }.getOrDefault(false)
+                } else {
+                    false
                 }
-                // Schedule next day's 8:00 AM backup
+                if (!synced) {
+                    DailyDriveBackupScheduler.showDailyUploadReminder(appCtx, googleEmail)
+                }
+                // Schedule next day's 8:00 AM reminder
                 DailyDriveBackupScheduler.scheduleDaily8Am(appCtx)
             } finally {
                 pendingResult.finish()

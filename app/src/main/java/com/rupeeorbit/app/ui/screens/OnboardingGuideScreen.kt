@@ -1,5 +1,6 @@
 package com.rupeeorbit.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -151,7 +152,7 @@ private val guidePages = listOf(
             GuideHighlight(
                 Icons.Rounded.CloudUpload,
                 "Daily 8:00 AM Drive Auto-Backup",
-                "Sign in with Google in More, tap Backup now once to link RupeeOrbit_Backup.json — it overwrites automatically every morning."
+                "Sign in with Google and tap Backup now — RupeeOrbit creates 'Rupee Orbit Wallet Backup' in your personal Google Drive and syncs daily."
             ),
             GuideHighlight(
                 Icons.Rounded.TableChart,
@@ -176,6 +177,14 @@ fun OnboardingGuideScreen(
     val pagerState = rememberPagerState(pageCount = { guidePages.size })
     val scope = rememberCoroutineScope()
     val isLastPage = pagerState.currentPage == guidePages.lastIndex
+
+    BackHandler(enabled = true) {
+        if (pagerState.currentPage > 0) {
+            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+        } else {
+            onFinish()
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),

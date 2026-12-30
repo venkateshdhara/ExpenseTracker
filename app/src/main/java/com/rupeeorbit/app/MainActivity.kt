@@ -3,6 +3,9 @@ package com.rupeeorbit.app
 import android.Manifest
 import android.accounts.AccountManager
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -11,6 +14,7 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,17 +22,22 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.gms.auth.api.identity.Identity
 import com.rupeeorbit.app.data.GoogleDriveApiClient
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rupeeorbit.app.model.Transaction
@@ -49,16 +58,27 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_LAUNCH_DRIVE_BACKUP = "com.rupeeorbit.app.LAUNCH_DRIVE_BACKUP"
+        private const val GOOGLE_DRIVE_PACKAGE = "com.google.android.apps.docs"
+    }
+
     private val pendingSharedImageUri = mutableStateOf<Uri?>(null)
+    private val pendingLaunchDriveBackup = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         extractSharedImageUri(intent)?.let { pendingSharedImageUri.value = it }
+        if (intent?.getBooleanExtra(EXTRA_LAUNCH_DRIVE_BACKUP, false) == true) {
+            pendingLaunchDriveBackup.value = true
+        }
         setContent {
             RupeeOrbitRoot(
                 sharedImageUri = pendingSharedImageUri.value,
-                onConsumeSharedImage = { pendingSharedImageUri.value = null }
+                onConsumeSharedImage = { pendingSharedImageUri.value = null },
+                launchDriveBackupOnStart = pendingLaunchDriveBackup.value,
+                onConsumeLaunchDriveBackup = { pendingLaunchDriveBackup.value = false }
             )
         }
     }
@@ -67,6 +87,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractSharedImageUri(intent)?.let { pendingSharedImageUri.value = it }
+        if (intent.getBooleanExtra(EXTRA_LAUNCH_DRIVE_BACKUP, false)) {
+            pendingLaunchDriveBackup.value = true
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -133,7 +156,9 @@ class MainActivity : ComponentActivity() {
 fun RupeeOrbitRoot(
     vm: RupeeOrbitViewModel = viewModel(),
     sharedImageUri: Uri? = null,
-    onConsumeSharedImage: () -> Unit = {}
+    onConsumeSharedImage: () -> Unit = {},
+    launchDriveBackupOnStart: Boolean = false,
+    onConsumeLaunchDriveBackup: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val accounts by vm.accounts.collectAsState()
@@ -153,6 +178,8 @@ fun RupeeOrbitRoot(
     val potentialDuplicates by vm.potentialDuplicates.collectAsState()
     val statusBanner by vm.statusBanner.collectAsState()
     val busyMessage by vm.busyMessage.collectAsState()
+    val isDriveBackupBusy by vm.isDriveBackupBusy.collectAsState()
+    val lastBackupError by vm.lastBackupError.collectAsState()
 
     val googleAccountPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -188,6 +215,8 @@ fun RupeeOrbitRoot(
     var moreSection by remember { mutableStateOf(MoreSection.MENU) }
     var analysisCustomStart by remember { mutableStateOf(false) }
     var showGuideManually by remember { mutableStateOf(false) }
+    var showSpotlightTourManually by remember { mutableStateOf(false) }
+    val spotlightRegistry = remember { com.rupeeorbit.app.ui.components.SpotlightRegistry() }
 
     var showAddSheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
@@ -299,19 +328,30 @@ fun RupeeOrbitRoot(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { vm.importCsv(it) } }
 
-    // Google Drive JSON Backup & Restore (Primary: Direct Drive REST API v3 -> My Drive / RupeeOrbit_backup / RupeeOrbit_Backup.json; Fallback: Drive-hinted SAF picker)
-    var pendingDriveAction by remember { mutableStateOf<String?>(null) }
-    var driveAuthLaunchAt by remember { mutableLongStateOf(0L) }
+    // 1-Time Google Drive Link -> 100% SILENT future backups (ZERO OAuth, ZERO Upload button, ZERO local Downloads!)
+    var showLinkDriveDialog by remember { mutableStateOf(false) }
 
-    val backupDriveSafLauncher = rememberLauncherForActivityResult(
+    val linkDriveCreateLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.data?.let { uri -> vm.backupToGoogleDrive(uri, persistPermission = true) }
+            result.data?.data?.let { uri ->
+                vm.backupToGoogleDrive(uri, persistPermission = true)
+            }
         }
     }
 
-    val restoreDriveSafLauncher = rememberLauncherForActivityResult(
+    val linkDriveExistingLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri ->
+                vm.backupToGoogleDrive(uri, persistPermission = true)
+            }
+        }
+    }
+
+    val restoreDriveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -319,113 +359,72 @@ fun RupeeOrbitRoot(
         }
     }
 
-    val launchDriveSafCreate: () -> Unit = {
+    val launchDriveCreateLink: () -> Unit = {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
             putExtra(Intent.EXTRA_TITLE, GoogleDriveApiClient.BACKUP_FILE_NAME)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // Pre-hint Android's file picker toward Google Drive instead of local Downloads!
-                putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/root"))
-            }
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
         }
-        backupDriveSafLauncher.launch(intent)
+        linkDriveCreateLauncher.launch(intent)
     }
 
-    val launchDriveSafOpen: () -> Unit = {
+    val launchDriveOpenLink: () -> Unit = {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "*/*"))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/root"))
-            }
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
         }
-        restoreDriveSafLauncher.launch(intent)
+        linkDriveExistingLauncher.launch(intent)
     }
 
-    val fallbackToDriveSaf: (String) -> Unit = { action ->
-        if (action == "RESTORE") {
-            vm.showMessage("Pick your backup from Google Drive (☰ → Drive → RupeeOrbit_backup)")
-            launchDriveSafOpen()
+    val launchSilentDriveBackup: () -> Unit = {
+        val existingUri = backupFileUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (existingUri != null && GoogleDriveApiClient.isGoogleDriveDocumentUri(existingUri)) {
+            // Already linked to personal Google Drive -> 100% SILENT overwrite, ZERO Upload screen!
+            vm.backupToGoogleDrive(
+                uri = existingUri,
+                persistPermission = false,
+                onNeedPicker = { showLinkDriveDialog = true }
+            )
         } else {
-            val existingUri = backupFileUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
-            if (existingUri != null && existingUri.authority?.contains("docs.storage") == true) {
-                vm.backupToGoogleDrive(
-                    uri = existingUri,
-                    persistPermission = false,
-                    onNeedPicker = launchDriveSafCreate
-                )
-            } else {
-                vm.showMessage("Direct Drive API awaits GCP OAuth client — open ☰ → Google Drive to save RupeeOrbit_Backup.json")
-                launchDriveSafCreate()
-            }
+            // First time only: guide user to link RupeeOrbit_Backup.json inside Google Drive once
+            showLinkDriveDialog = true
         }
     }
 
-    val driveAuthLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        val action = pendingDriveAction ?: "BACKUP"
-        val elapsedMs = System.currentTimeMillis() - driveAuthLaunchAt
-        pendingDriveAction = null
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            runCatching {
-                val authResult = Identity.getAuthorizationClient(context)
-                    .getAuthorizationResultFromIntent(result.data)
-                val token = authResult.accessToken
-                if (!token.isNullOrBlank()) {
-                    if (action == "RESTORE") {
-                        vm.restoreFromGoogleDriveApi(token, onNotFoundFallback = launchDriveSafOpen)
-                    } else {
-                        vm.backupToGoogleDriveApi(token)
-                    }
-                } else {
-                    fallbackToDriveSaf(action)
-                }
-            }.onFailure {
-                android.util.Log.w("RupeeOrbitDrive", "Drive auth resolution failed: ${it.message}")
-                fallbackToDriveSaf(action)
-            }
-        } else if (elapsedMs < 2000L) {
-            // Play Services auto-rejected immediately (GCP Android OAuth client not registered yet for this SHA-1) -> seamless Drive picker fallback!
-            android.util.Log.w("RupeeOrbitDrive", "Play Services AuthorizationActivity closed in ${elapsedMs}ms — falling back to Drive SAF")
-            fallbackToDriveSaf(action)
+    val openGoogleDriveRestorePicker: () -> Unit = {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "*/*"))
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
+        vm.showMessage("Open ☰ → Drive → ${GoogleDriveApiClient.BACKUP_FOLDER_NAME} → ${GoogleDriveApiClient.BACKUP_FILE_NAME}")
+        restoreDriveLauncher.launch(intent)
+    }
+
+    val launchGoogleDriveAutoRestore: () -> Unit = {
+        val autoUri = vm.findAutoRestoreDriveUri()
+        if (autoUri != null) {
+            // Automatically restore directly from linked RupeeOrbit_Backup.json in Google Drive (zero picker!)
+            vm.restoreFromGoogleDrive(autoUri, onNeedPicker = openGoogleDriveRestorePicker)
         } else {
-            vm.showMessage("Google Drive authorization cancelled.")
+            openGoogleDriveRestorePicker()
         }
-    }
-
-    val authorizeAndRunDrive: (String) -> Unit = { action ->
-        val req = GoogleDriveApiClient.buildAuthorizationRequest(googleEmail)
-        Identity.getAuthorizationClient(context).authorize(req)
-            .addOnSuccessListener { authResult ->
-                if (authResult.hasResolution()) {
-                    val pi = authResult.pendingIntent
-                    if (pi != null) {
-                        pendingDriveAction = action
-                        driveAuthLaunchAt = System.currentTimeMillis()
-                        driveAuthLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-                    } else {
-                        fallbackToDriveSaf(action)
-                    }
-                } else {
-                    val token = authResult.accessToken
-                    if (!token.isNullOrBlank()) {
-                        if (action == "RESTORE") {
-                            vm.restoreFromGoogleDriveApi(token, onNotFoundFallback = launchDriveSafOpen)
-                        } else {
-                            vm.backupToGoogleDriveApi(token)
-                        }
-                    } else {
-                        fallbackToDriveSaf(action)
-                    }
-                }
-            }
-            .addOnFailureListener { err ->
-                android.util.Log.w("RupeeOrbitDrive", "Drive authorize failed: ${err.message}")
-                fallbackToDriveSaf(action)
-            }
     }
 
     val triggerExportCsv = {
@@ -438,7 +437,7 @@ fun RupeeOrbitRoot(
             vm.showMessage("Please sign in with Google first to enable Google Drive backup")
             triggerGoogleSignIn()
         } else {
-            authorizeAndRunDrive("BACKUP")
+            launchSilentDriveBackup()
         }
     }
     val triggerDriveRestore = {
@@ -446,7 +445,14 @@ fun RupeeOrbitRoot(
             vm.showMessage("Please sign in with Google first to restore from Google Drive")
             triggerGoogleSignIn()
         } else {
-            authorizeAndRunDrive("RESTORE")
+            launchGoogleDriveAutoRestore()
+        }
+    }
+
+    LaunchedEffect(launchDriveBackupOnStart, googleEmail, hasSeenOnboarding) {
+        if (launchDriveBackupOnStart && googleEmail.isNotBlank() && hasSeenOnboarding) {
+            onConsumeLaunchDriveBackup()
+            launchSilentDriveBackup()
         }
     }
 
@@ -459,7 +465,10 @@ fun RupeeOrbitRoot(
     }
 
     RupeeOrbitTheme(style = currentTheme) {
-        CompositionLocalProvider(com.rupeeorbit.app.ui.components.LocalAmountsHidden provides amountsHidden) {
+        CompositionLocalProvider(
+            com.rupeeorbit.app.ui.components.LocalAmountsHidden provides amountsHidden,
+            com.rupeeorbit.app.ui.components.LocalSpotlightRegistry provides spotlightRegistry
+        ) {
         if (googleEmail.isBlank()) {
             GoogleSignInGateScreen(
                 snackbarHostState = snackbarHostState,
@@ -467,17 +476,41 @@ fun RupeeOrbitRoot(
             )
             return@CompositionLocalProvider
         }
-        if (!hasSeenOnboarding || showGuideManually) {
+        if (showGuideManually) {
             OnboardingGuideScreen(
-                isFirstRun = !hasSeenOnboarding,
+                isFirstRun = false,
                 onFinish = {
-                    if (!hasSeenOnboarding) vm.markOnboardingSeen()
                     showGuideManually = false
                 }
             )
             return@CompositionLocalProvider
         }
         val tokens = LocalOrbitTokens.current
+        var lastBackPressAt by remember { mutableLongStateOf(0L) }
+
+        // Root-level system Back navigation (inner screens like MoreScreen, AccountsScreen, HomeScreen,
+        // OnboardingGuideScreen, and SpotlightTourOverlay register higher-priority BackHandlers that fire first!)
+        BackHandler(enabled = true) {
+            when {
+                selectedTab == MainTab.ANALYSIS && analysisCustomStart -> {
+                    analysisCustomStart = false
+                    selectedTab = MainTab.MORE
+                }
+                selectedTab != MainTab.HOME -> {
+                    selectedTab = MainTab.HOME
+                }
+                else -> {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressAt <= 2000L) {
+                        (context as? Activity)?.finish()
+                    } else {
+                        lastBackPressAt = now
+                        vm.showMessage("Press back again to exit RupeeOrbit")
+                    }
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -485,6 +518,7 @@ fun RupeeOrbitRoot(
         ) {
             Scaffold(
                 containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     RupeeOrbitBottomBar(
@@ -530,6 +564,7 @@ fun RupeeOrbitRoot(
                             onScanSmsClick = {
                                 if (hasSmsPermission) vm.scanSmsInbox() else requestSmsPermissions()
                             },
+                            onScanScreenshotClick = triggerScreenshotScan,
                             onOpenAccounts = { selectedTab = MainTab.ACCOUNTS },
                             onOpenAnalysis = { analysisCustomStart = false; selectedTab = MainTab.ANALYSIS },
                             onOpenDuplicatesInMore = { selectedTab = MainTab.MORE; moreSection = MoreSection.DUPLICATES },
@@ -592,6 +627,8 @@ fun RupeeOrbitRoot(
                             googleEmail = googleEmail,
                             lastBackupTime = lastBackupTime,
                             isDriveBackupLinked = backupFileUri.isNotBlank(),
+                            isDriveBackupBusy = isDriveBackupBusy,
+                            lastBackupError = lastBackupError,
                             autoBackupEnabled = autoBackupEnabled,
                             onToggleAutoBackup = { vm.setAutoBackupEnabled(it) },
                             hasSmsPermission = hasSmsPermission,
@@ -624,6 +661,11 @@ fun RupeeOrbitRoot(
                             onScanScreenshot = triggerScreenshotScan,
                             onBackupGoogleDrive = triggerDriveBackup,
                             onRestoreGoogleDrive = triggerDriveRestore,
+                            onOpenSpotlightTour = {
+                                moreSection = MoreSection.MENU
+                                selectedTab = MainTab.HOME
+                                showSpotlightTourManually = true
+                            },
                             onOpenFeatureGuide = { showGuideManually = true },
                             onOpenCustomAnalysis = {
                                 analysisCustomStart = true
@@ -682,6 +724,78 @@ fun RupeeOrbitRoot(
                         voicePrefill = null
                         initialToAccountId = null
                         initialAddTitle = ""
+                    }
+                )
+            }
+
+            if (showLinkDriveDialog) {
+                AlertDialog(
+                    onDismissRequest = { showLinkDriveDialog = false },
+                    title = {
+                        Text(
+                            text = "Link Google Drive Once",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Link ${GoogleDriveApiClient.BACKUP_FILE_NAME} inside your Google Drive once — no OAuth needed! After linking once, every future BACKUP NOW and 8:00 AM daily backup syncs silently with zero Upload button.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, LocalOrbitTokens.current.cardBorder)
+                            ) {
+                                Text(
+                                    text = "In the next screen:\n" +
+                                        "1. Tap ☰ (top-left menu)\n" +
+                                        "2. Choose Drive ($googleEmail)\n" +
+                                        "3. Open My Drive → ${GoogleDriveApiClient.BACKUP_FOLDER_NAME}\n" +
+                                        "4. Tap Save (or tap your existing RupeeOrbit_Backup.json)\n\n" +
+                                        "Note: Local Downloads is strictly blocked.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    lineHeight = 19.sp,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showLinkDriveDialog = false
+                                launchDriveOpenLink()
+                            }
+                        ) { Text("Link Existing File") }
+                    },
+                    dismissButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    showLinkDriveDialog = false
+                                    launchDriveCreateLink()
+                                }
+                            ) { Text("Create New in Drive") }
+                            TextButton(onClick = { showLinkDriveDialog = false }) { Text("Cancel") }
+                        }
+                    }
+                )
+            }
+
+            if (!hasSeenOnboarding || showSpotlightTourManually) {
+                com.rupeeorbit.app.ui.components.SpotlightTourOverlay(
+                    onSwitchTab = { tab ->
+                        selectedTab = tab
+                        if (tab == MainTab.MORE) moreSection = MoreSection.MENU
+                        if (tab != MainTab.ANALYSIS) analysisCustomStart = false
+                    },
+                    onFinish = {
+                        if (!hasSeenOnboarding) vm.markOnboardingSeen()
+                        showSpotlightTourManually = false
                     }
                 )
             }

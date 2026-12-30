@@ -1,63 +1,54 @@
-# RupeeOrbit (`Beta v1.1`)
+# RupeeOrbit (`Beta v1.2`)
 
 Privacy-first native Android Expense & Wealth Tracker built with **Kotlin**, **Jetpack Compose**, local **SQLite**, and on-device **Google ML Kit OCR**.
 
-> **Core Privacy Guarantee:** Every transaction, bank SMS, and UPI receipt screenshot is processed 100% on your device. Your data lives strictly in your phone's local SQLite database or your own personal Google Drive (`My Drive / RupeeOrbit_backup`)—**never** on any third-party server.
+> **Core Privacy Guarantee:** Every transaction, bank SMS, and UPI receipt screenshot is processed 100% on your device. Your data lives strictly in your phone's local SQLite database or your own personal Google Drive (`My Drive / Rupee Orbit Wallet Backup`)—**never** on any third-party server.
 
 ---
 
 ## Features
 
-### 1. On-Device UPI Screenshot OCR & Universal Share Target (`v1.1`)
+### 1. Orbit Minimal × Modern Finance Visual Identity & 3 Themes (`v1.2`)
+- **Distinctive RupeeOrbit Brand System:** Custom concentric **`OrbitBrandMark`**, dual-ring **`OrbitPaceRing`** (live monthly spend arc + copper calendar-pace orbiting planet dot), and embedded **`CashflowSparkline`** daily spend telemetry.
+- **3 Semantic Token-Driven Themes:** **Orbit Midnight** (midnight graphite & cobalt), **Orbit Minimal** (editorial warm alabaster, deep pine teal & copper), and **Orbit Pine Dark** (nocturnal pine & luminous mint teal) — all powered by expanded `OrbitThemeTokens` (`surfaceElevated`, `subtleDivider`, `statusSuccess`, `statusWarning`, `statusError`, `statusInfo`, `secondaryAccent`) with verified light/dark contrast.
+- **Clear Financial Navigation:** Floating capsule bottom dock (**Home • Insights • Accounts • More**) paired with a detached `+` Add Transaction action button.
+- **App-Wide System Back Navigation (`v1.2`):** Dedicated `BackHandler` coverage across all 10 More sub-screens, Account Detail, Spotlight Tour, 5-page App Guide, Home search/filter reset, tab return, and a double-back-to-exit guard on Home.
+
+### 2. Redesigned More Screen — *Orbit Precision Hub* (`v1.2`)
+- **Compact Masthead & Account Bar:** Workspace title, quick theme switcher chip, and single-layer Google account identity strip with private-vault status pill.
+- **4-State Google Drive Cloud Backup Card:** Clean single-layer telemetry card with animated status indicators (**Synced**, **Syncing…**, **Backup failed**, **Not linked / Not connected**), last sync timestamp, folder path (`My Drive / Rupee Orbit Wallet Backup`), primary **Backup Now / Retry** action, and **Daily automatic backup (8:00 AM)** toggle.
+- **3×2 Finance Management Grid:** Compact, anti-truncation squircle cards for **Transactions**, **Scheduled**, **Budgets**, **Categories**, **SMS Reader**, and **Debts** with live micro-badges.
+- **3-Segment Calendar & Views Strip:** Unified compact bar for **Day**, **Calendar**, and **Custom** views.
+- **4 Logical Utility Groups:** Organized into **Data Management**, **Import & Export**, **Application Preferences**, and **Account Management** (with clearly highlighted destructive styling and confirmation safeguard for **Erase All Transactions**).
+
+### 3. Interactive In-App Spotlight Tour + 5-Page App Guide (`v1.2`)
+- **Live Focus Coachmark Tour (`SpotlightTourOverlay`):** Runs automatically on first launch after Google Sign-In, dimming the screen with a spring-animated clear cutout and pulsing orbital highlight ring right over 8 live UI hotspots (Privacy Eye, Theme Switcher, Orbit Pace Card, Sync SMS/UPI/Voice bar, `+` FAB, Insights tab, Accounts tab, and Cloud Backup & Tools) while switching tabs automatically.
+- **Dual Access in More:** Replay either **Interactive Spotlight Tour** or the classic 5-page **App Guide & Features Tour** anytime under **More → Application Preferences**.
+
+### 4. Zero-OAuth Silent Personal Google Drive Backup & Auto-Restore (`v1.2`)
+- **Strict Personal Google Drive Storage:** Blocks local `Downloads` storage everywhere — never silently writes backups to phone downloads.
+- **1-Time Drive Link → Silent Sync:** Link `RupeeOrbit_Backup.json` inside **`My Drive / Rupee Orbit Wallet Backup`** once (zero OAuth setup required); every subsequent **Backup Now** and **Daily 8:00 AM Auto-Backup** overwrites that exact Drive file silently in the background via Google Drive's File ID.
+- **Automatic Filename Restore:** Tapping **Restore Backup from Google Drive** automatically resolves your linked or persisted **`RupeeOrbit_Backup.json`** grant in 1 tap (falling back to Drive picker on brand-new devices).
+- **SMS Hash Preservation (`sourceSmsHash`):** JSON backups export and restore `sourceSmsHash` so syncing SMS after a backup restore never re-imports or double-deducts previously recorded bank SMS.
+
+### 5. On-Device UPI Screenshot OCR & Universal Share Target
 - **Share Directly from UPI Apps:** Appears as **RupeeOrbit** in the Android Share Sheet across **PhonePe, Google Pay, BHIM UPI, Paytm**, WhatsApp, and Gallery (`ACTION_SEND` & `ACTION_SEND_MULTIPLE` for `image/*` and `*/*`).
-- **In-App Gallery Scanner:** Tap **Scan** inside the New Transaction sheet or **Studio → Scan UPI Screenshot** to pick any saved payment screenshot.
-- **100% Offline ML Kit Parsing:** Extracts **Amount**, **Merchant / Sender**, **Exact Date & Time**, **12-digit UTR / UPI Reference** (saved as `Ref:<digits>` so future SMS Sync auto-deduplicates), **Bank / Card Account match** (via bank name + masked last digits), and **Remarks → Comment** (filtering `"NO REMARK"` / `"UPI"`).
+- **In-App Gallery Scanner:** Tap **Scan UPI** on Home, inside the New Transaction sheet, or in **More → Scan UPI Screenshot**.
+- **100% Offline ML Kit Parsing:** Extracts **Amount**, **Merchant / Sender**, **Exact Date & Time**, **12-digit UTR / UPI Reference** (saved as `Ref:<digits>` for automatic SMS deduplication), **Bank / Card Account match**, and **Remarks → Comment**.
 - **Symmetric Expense & Income Detection:** Uses account direction (`Debited account` / `Debited from` / `To UPI ID` / `Paid` vs `Credited account` / `Credited to` / `From UPI ID` / `Received`) so expanded receipt timelines (such as BHIM's *Process details*) never misclassify expenses or income.
 
-### 2. NeoPOP Luxury UI & 3 Themes (`v1.1`)
-- **3 Built-in Themes:** **NeoPOP Carbon** (default matte-dark luxury), **NeoPOP Ivory** (warm gallery light), and **Club Emerald** (midnight emerald & champagne gold), switchable from the Home masthead or **Studio → Settings & Themes**.
-- **Asymmetric Floating Dock:** Floating obsidian capsule navigation (**PULSE • INSIGHTS • VAULT • STUDIO**) paired with a detached NeoPOP `+` action button.
-- **Pulse (Home) Bento Cockpit:** 16-block segmented monthly budget bar, daily burn rate, Inflow vs Net Cashflow ticker, tactile **SYNC SMS** button, top spending category spotlight, compact Debts/Scheduled/Duplicate strips, search + type filter, and **date-grouped ledger cards** (`TODAY`, `YESTERDAY`, date headers with daily spend subtotals).
-- **Vault (Accounts) Portfolio:** Liquid Assets vs Liabilities monolith with ratio bar, **horizontal swipeable metallic Credit Card deck** (gold EMV chip, embossed digits, vivid red due total, utilization bar, Statement/Due days, and `PAY BILL` button), **2-column Bank & Wallet Bento grid**, and sculpted **Home Loan Payoff cards** (`% PAID` progress bar + `PAY EMI`).
-
-### 3. On-Device Bank, UPI & Credit Card SMS Auto-Reader
+### 6. On-Device Bank, UPI & Credit Card SMS Auto-Reader
 - **Universal Indian Bank SMS Parser:** Automatically parses debit/credit/UPI/card/FASTag/loan EMI SMS in real time (`SmsTransactionReceiver`) and via full inbox sync (`SmsInboxScanner`).
 - **Spam, Promo & Statement-Summary Filtering:** Enforces a mandatory completed-transaction verb gate and filters recharge promos, OTPs, and statement-generated summaries.
 - **Word-Boundary Smart Categorization:** Matches merchant keywords strictly on word boundaries so substrings never false-match.
-- **Double-Entry & Exact-Reference Deduplication:** Automatically merges 100% matching reference-ID duplicates and cross-account transfer legs (e.g., Bank Debit + Credit Card/Loan EMI Credit), while persisting resolved SMS hashes (`resolved_sms_hashes`) so merged or deleted SMS never reappear on re-sync.
+- **Double-Entry, Reference & Identical-Body Deduplication:** Automatically merges 100% matching reference-ID duplicates, identical-body SMS duplicates (even when bank alerts use alphanumeric references like `InfoBIL*INFT`), and cross-account transfer legs, while persisting resolved SMS hashes (`resolved_sms_hashes`).
 
-### 4. Multi-Account Management
-- Supports **Bank Accounts**, **Credit Cards**, **Loan Accounts**, **Wallets / FASTag**, and **Cash** with full Add, Edit, and Delete controls.
-- **Credit Cards:** Tracks Credit Limit, Statement Generation Day, Payment Due Day, Utilization %, smart Billing Cycle auto-selection (auto-opens the last active cycle if the new cycle has zero transactions), and automated Bill Due reminder notifications.
-- **Loan Accounts:** Tracks Original Loan Amount, Remaining Principal (displayed in red as debt), `% Paid` progress, EMI Due Day, and 1-tap `PAY EMI` transfers.
-- **Clear Color Semantics:** Positive assets (Banks/Wallets/Cash) in green, negative balances and outstanding Credit Card / Loan liabilities in vivid red.
-
-### 5. Smart Categorization, Transfers, Comments & 3-Line Ledger
-- **Dynamic Merchant Category Memory:** Remembers the most recently assigned category for every merchant (`merchant_categories` table) and automatically applies it to future transactions across SMS, Manual entry, Voice entry, Screenshot OCR, and CSV import.
-- **Categorized Transfers:** Dedicated **Add Category** toggle for Transfers (enabled by default, exclusive to Transfers) so categorized transfers like Home Loan EMIs or SIPs are counted inside Expenses, Insights, Budgets, and Calendar totals.
-- **Transaction Comments:** Dedicated personal **Comment** field on every transaction—displayed on rows, searchable on Home, and included in JSON/CSV backups.
-- **3-Line Transaction Rows & Searchable Category Grid:** Clean 3-line layout (Category, Account details, Date & Time + optional Comment) and a searchable 3-column Category Grid Picker.
-- **Custom Categories & Icons:** 22 Expense + 6 Income default categories (including *Repair & Maintenance*, *Utilities*, *Others*) plus a 34-icon & color picker to create or edit custom categories.
-
-### 6. Financial Insights, Budgets & Views
-- **Insights Dashboard:** Week, Month, Year, and Custom date-range analysis with previous-period comparison toggle and `% vs prev` delta badges.
-- **Categories & Top Merchants:** Multi-color stacked category proportion ribbon + interactive Donut chart and ranked `#1 #2 #3` Merchant leaderboard. Tapping any Category or Merchant opens a persistent drill-down sheet that stays open and live-updates after editing transactions.
-- **Interactive Trends & Stats:** Switchable smooth Curve and Bar charts with touch scrubbing, Payment Modes breakdown, Predicted Period Spending, and daily / per-transaction averages.
-- **Overall & Category Monthly Budgets:** Set both an overall monthly budget and per-category monthly limits with live spend progress and over-budget alerts.
-- **Day & Calendar Views:** Dedicated Day View and interactive Calendar View showing daily green income and red expense totals on every date.
-
-### 7. Voice Logging, Debts, Scheduled EMIs & Global Privacy
-- **Voice Transaction Entry:** Hands-free Indian-English speech parsing (`VoiceTransactionParser`) supporting amounts (`30`, `2.5k`, `1 lakh`), categories, accounts, and merchants.
-- **Debts & Split Tracker:** Track lent/borrowed amounts with due-date reminder notifications and 1-tap settlement logging.
-- **Scheduled EMIs & Recurring Bills:** Schedule recurring EMIs/bills with automatic or manual 1-tap execution.
-- **Global Privacy Eye:** 1-tap hide/unhide (`₹ •••••`) synced globally across Pulse, Insights, Vault, and Account Details.
-- **First-Run Interactive Guide:** Built-in onboarding tour explaining core features (re-accessible anytime from Studio).
-
-### 8. Google Drive Cloud Vault, CSV Portability & Smooth Performance
-- **Mandatory Google Sign-In Gate:** Connects your Google account before entering the app so cloud backups are always ready.
-- **Google Drive Single-File Overwrite Backup:** Saves and overwrites `My Drive / RupeeOrbit_backup / RupeeOrbit_Backup.json` via Google Drive REST API v3 (with automatic Drive-hinted SAF fallback), plus **Daily 8:00 AM Auto-Backup** and 1-tap **Restore from Google Drive**.
-- **Metadata-Aware CSV Import & Export:** Exports/imports full transaction history along with `ACCOUNT` setup rows (exact opening balances, credit card limits/cycles, and loan principals) and includes an offline statement converter toolkit under `tools/bank_statement_csv_agent/`.
-- **Zero-Freeze Architecture:** Heavy operations (SMS inbox sync, CSV import/export, Drive backup/restore, ML Kit OCR) run off the main thread on `Dispatchers.IO` inside atomic SQLite transactions with a floating progress indicator.
+### 7. Multi-Account Management, Smart Categories, Insights & Voice
+- **5 Account Types:** **Bank Accounts**, **Credit Cards** (statement/due dates, utilization %, smart cycle auto-selection, bill due reminders), **Loan Accounts** (remaining principal, `% Paid` progress, 1-tap `PAY EMI`), **Wallets / FASTag**, and **Cash**.
+- **Dynamic Merchant Category Memory:** Remembers the latest assigned category per merchant (`merchant_categories` table) across SMS, Manual entry, Voice entry, Screenshot OCR, and CSV import.
+- **Categorized Transfers & Comments:** Optional **Add Category** toggle exclusive to Transfers (enabled by default so Loan EMIs/SIPs count toward Expenses & Budgets) plus a searchable **Comment** field on every transaction.
+- **Custom Categories & Icons:** 22 Expense + 6 Income defaults plus a 34-icon & color picker and searchable 3-column Category Grid Picker.
+- **Insights, Budgets, Voice & CSV:** Week/Month/Year/Custom analytics with previous-period comparison, persistent Category & Merchant drill-downs, smooth Curve/Bar charts, Overall & Category Monthly Budgets, Indian-English Voice entry, Debts & Scheduled EMIs, Global Privacy Eye (`₹ •••••`), and metadata-aware CSV Import/Export running off-main-thread on `Dispatchers.IO`.
 
 ---
 
@@ -66,17 +57,17 @@ Privacy-first native Android Expense & Wealth Tracker built with **Kotlin**, **J
 - **Language & UI:** Kotlin, Jetpack Compose, Material 3
 - **Database:** Local SQLite (`RupeeOrbitDatabase`, schema v8) with `StateFlow` reactive repository
 - **OCR:** Google ML Kit Text Recognition (`com.google.mlkit:text-recognition:16.0.1`, bundled offline)
-- **Cloud Auth & Backup:** Google Play Services Auth (`play-services-auth:21.3.0`) + Google Drive REST API v3 + Android SAF
+- **Cloud Backup:** Android Storage Access Framework (Google Drive DocumentProvider persistent File ID sync) + Google Drive REST API v3 client
 
 ```text
 app/src/main/java/com/rupeeorbit/app/
-├── MainActivity.kt              # Root Compose host, Share Target handler, Drive & SAF launchers
+├── MainActivity.kt              # Root Compose host, BackHandler stack, Share Target, Drive & CSV launchers
 ├── data/                        # SQLite DB, Repository, BackupManager (JSON/CSV), GoogleDriveApiClient
 ├── model/                       # Account, Category, Transaction, Debt, ScheduledTransaction models
 ├── ocr/                         # On-device ML Kit UPI Screenshot OCR & layout-aware parser
 ├── reminders/                   # Daily Drive backup, Credit Card due, Debt & Boot reschedule receivers
 ├── sms/                         # Bank SMS BroadcastReceiver, Inbox Scanner & Universal SMS Parser
-├── ui/                          # ViewModel, NeoPOP Themes, CommonComponents, Screens & Bottom Sheets
+├── ui/                          # ViewModel, Orbit Themes, CommonComponents, SpotlightTour, Screens & Sheets
 ├── util/                        # Indian Rupee & date formatters
 └── voice/                       # Voice transaction parser
 ```
@@ -85,7 +76,8 @@ app/src/main/java/com/rupeeorbit/app/
 
 ## Release History
 
-- **`v1.1` (Beta 1.1):** Complete NeoPOP Carbon / Ivory / Club Emerald UI redesign, asymmetric floating dock, metallic Credit Card deck, 2-column Bank Bento grid, Loan Payoff cards, date-grouped Home ledger, upgraded Insights & Studio hub, and on-device ML Kit UPI Screenshot OCR with universal Android Share Target (PhonePe, GPay, BHIM, Paytm).
+- **`v1.2` (Beta 1.2):** Hybrid *Orbit Minimal × Modern Finance* identity (3 refined themes with semantic design tokens, `OrbitBrandMark`, `OrbitPaceRing`, `CashflowSparkline`, dark-mode contrast fixes), clean financial tab labels (`Home • Insights • Accounts • More`), complete *Orbit Precision Hub* More screen redesign, interactive 8-stop in-app Spotlight Tour (alongside retained 5-page App Guide), zero-OAuth silent Google Drive sync inside `My Drive / Rupee Orbit Wallet Backup` with auto-restore & local Downloads block, `sourceSmsHash` + identical-body SMS dedup fix, and comprehensive app-wide system Back navigation (`BackHandler`).
+- **`v1.1` (Beta 1.1):** Complete NeoPOP UI redesign, asymmetric floating dock, metallic Credit Card deck, 2-column Bank Bento grid, Loan Payoff cards, date-grouped Home ledger, upgraded Insights & hub, and on-device ML Kit UPI Screenshot OCR with universal Android Share Target (PhonePe, GPay, BHIM, Paytm).
 - **`v1.0` (Beta 1.0):** Initial production-ready release with SQLite local storage, Bank SMS auto-reader, double-entry deduplication, dynamic merchant category memory, categorized transfers, comments, budgets, voice entry, CSV metadata import/export, and Google Drive daily backup.
 
 ---
@@ -98,4 +90,3 @@ app/src/main/java/com/rupeeorbit/app/
   ```bash
   ./gradlew assembleDebug
   ```
-- **Optional (Direct Google Drive REST API v3):** Register an Android OAuth 2.0 Client ID in Google Cloud Console for package `com.rupeeorbit.app` with your signing keystore SHA-1 and enable **Google Drive API**. Without it, RupeeOrbit seamlessly falls back to the Drive-hinted Android Storage Access Framework (SAF) picker.
