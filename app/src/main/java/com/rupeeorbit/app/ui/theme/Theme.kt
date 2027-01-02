@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 enum class OrbitThemeStyle(val label: String, val subtitle: String) {
-    OBSIDIAN_PRO("Orbit Midnight", "Modern Finance • Midnight Graphite & Cobalt"),
     PURE_PEARL("Orbit Minimal", "Editorial Alabaster • Pine Teal & Copper"),
+    OBSIDIAN_PRO("Orbit Midnight", "Modern Finance • Midnight Graphite & Cobalt"),
     ROYAL_SLATE("Orbit Pine Dark", "Nocturnal Pine • Mint Teal & Copper")
 }
 
@@ -65,7 +65,7 @@ data class OrbitThemeTokens(
     val statusInfo: Color
 )
 
-val LocalOrbitTokens = staticCompositionLocalOf { tokensFor(OrbitThemeStyle.OBSIDIAN_PRO) }
+val LocalOrbitTokens = staticCompositionLocalOf { tokensFor(OrbitThemeStyle.PURE_PEARL) }
 
 fun tokensFor(style: OrbitThemeStyle): OrbitThemeTokens = when (style) {
     // Concept 2 — Modern Finance Dark (Brushed Graphite, Electric Cobalt, Emerald & Brushed Copper Orbit)

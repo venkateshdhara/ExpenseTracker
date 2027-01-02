@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.rupeeorbit.app.model.*
 
 class RupeeOrbitDatabase(context: Context) :
-    SQLiteOpenHelper(context, "rupee_orbit.db", null, 8) {
+    SQLiteOpenHelper(context, "rupee_orbit.db", null, 9) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -195,7 +195,12 @@ class RupeeOrbitDatabase(context: Context) :
             }
         }
         if (oldVersion < 8) {
-            putSettingRaw(db, "theme_style", "OBSIDIAN_PRO")
+            putSettingRaw(db, "theme_style", "PURE_PEARL")
+        }
+        if (oldVersion < 9) {
+            // Clear hashes previously suppressed by user deletion so Sync SMS can re-log deleted SMS transactions
+            // (surviving merged duplicates remain deduplicated via reference/body/transfer-leg matching).
+            db.delete("resolved_sms_hashes", null, null)
         }
     }
 
@@ -214,7 +219,7 @@ class RupeeOrbitDatabase(context: Context) :
 
         // Default settings
         putSettingRaw(db, "monthly_budget", "45000.0")
-        putSettingRaw(db, "theme_style", "OBSIDIAN_PRO")
+        putSettingRaw(db, "theme_style", "PURE_PEARL")
     }
 
     private fun putSettingRaw(db: SQLiteDatabase, key: String, value: String) {
@@ -286,6 +291,13 @@ class RupeeOrbitDatabase(context: Context) :
         writableDatabase.execSQL(
             "UPDATE accounts SET balance = balance + ? WHERE id = ?",
             arrayOf<Any>(delta, accountId)
+        )
+    }
+
+    fun setAccountBalance(accountId: Long, newBalance: Double) {
+        writableDatabase.execSQL(
+            "UPDATE accounts SET balance = ? WHERE id = ?",
+            arrayOf<Any>(newBalance, accountId)
         )
     }
 
@@ -405,6 +417,11 @@ class RupeeOrbitDatabase(context: Context) :
         if (hash.isNullOrBlank()) return
         val cv = ContentValues().apply { put("sms_hash", hash) }
         writableDatabase.insertWithOnConflict("resolved_sms_hashes", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    fun unmarkSmsHashResolved(hash: String?) {
+        if (hash.isNullOrBlank()) return
+        writableDatabase.delete("resolved_sms_hashes", "sms_hash = ?", arrayOf(hash))
     }
 
     fun hasSimilarTransaction(

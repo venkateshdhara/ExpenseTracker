@@ -170,6 +170,23 @@ fun RupeeOrbitRoot(
     val busyMessage by vm.busyMessage.collectAsState()
     val isDriveBackupBusy by vm.isDriveBackupBusy.collectAsState()
     val lastBackupError by vm.lastBackupError.collectAsState()
+    val subscriptionState by vm.subscriptionState.collectAsState()
+    val isAppLocked = subscriptionState.access.isAppLocked
+    var hasNotificationAccess by remember {
+        mutableStateOf(com.rupeeorbit.app.sms.BankNotificationListenerService.isNotificationAccessEnabled(context))
+    }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                vm.refreshSubscription()
+                hasNotificationAccess = com.rupeeorbit.app.sms.BankNotificationListenerService.isNotificationAccessEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val googleAccountPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -206,6 +223,7 @@ fun RupeeOrbitRoot(
     var analysisCustomStart by remember { mutableStateOf(false) }
     var showGuideManually by remember { mutableStateOf(false) }
     var showSpotlightTourManually by remember { mutableStateOf(false) }
+    var showPaywallManually by remember { mutableStateOf(false) }
     val spotlightRegistry = remember { com.rupeeorbit.app.ui.components.SpotlightRegistry() }
 
     var showAddSheet by remember { mutableStateOf(false) }
@@ -250,19 +268,32 @@ fun RupeeOrbitRoot(
         }
     }
 
+    val requireWriteAccess: (String, () -> Unit) -> Unit = { featureLabel, action ->
+        if (isAppLocked) {
+            vm.showMessage("Trial ended (Read-Only Mode). Subscribe to $featureLabel.")
+            showPaywallManually = true
+        } else {
+            action()
+        }
+    }
+
     val launchVoiceEntry: () -> Unit = {
-        showVoiceSheet = true
+        requireWriteAccess("record voice transactions") {
+            showVoiceSheet = true
+        }
     }
 
     val handleScreenshotUri: (Uri) -> Unit = { uri ->
-        vm.scanUpiScreenshot(uri) { parsed ->
-            editingTx = null
-            voicePrefill = parsed
-            initialAddType = parsed.type
-            initialToAccountId = parsed.toAccountId
-            initialAddTitle = parsed.title
-            showVoiceSheet = false
-            showAddSheet = true
+        requireWriteAccess("scan UPI screenshots") {
+            vm.scanUpiScreenshot(uri) { parsed ->
+                editingTx = null
+                voicePrefill = parsed
+                initialAddType = parsed.type
+                initialToAccountId = parsed.toAccountId
+                initialAddTitle = parsed.title
+                showVoiceSheet = false
+                showAddSheet = true
+            }
         }
     }
 
@@ -271,11 +302,13 @@ fun RupeeOrbitRoot(
     ) { uri -> uri?.let { handleScreenshotUri(it) } }
 
     val triggerScreenshotScan: () -> Unit = {
-        screenshotPickerLauncher.launch("image/*")
+        requireWriteAccess("scan UPI screenshots") {
+            screenshotPickerLauncher.launch("image/*")
+        }
     }
 
-    // Automatically scan any payment screenshot shared from PhonePe, GPay, BHIM, Paytm, or Gallery!
-    LaunchedEffect(sharedImageUri, googleEmail, hasSeenOnboarding) {
+    // Automatically scan any payment screenshot shared from PhonePe, GPay, BHIM, Paytm, or Gallery (blocks with Paywall in Read-Only Mode!)
+    LaunchedEffect(sharedImageUri, googleEmail, hasSeenOnboarding, isAppLocked) {
         if (sharedImageUri != null && googleEmail.isNotBlank() && hasSeenOnboarding) {
             val target = sharedImageUri
             onConsumeSharedImage()
@@ -439,8 +472,8 @@ fun RupeeOrbitRoot(
         }
     }
 
-    LaunchedEffect(launchDriveBackupOnStart, googleEmail, hasSeenOnboarding) {
-        if (launchDriveBackupOnStart && googleEmail.isNotBlank() && hasSeenOnboarding) {
+    LaunchedEffect(launchDriveBackupOnStart, googleEmail, hasSeenOnboarding, isAppLocked) {
+        if (launchDriveBackupOnStart && googleEmail.isNotBlank() && hasSeenOnboarding && !isAppLocked) {
             onConsumeLaunchDriveBackup()
             launchSilentDriveBackup()
         }
@@ -453,6 +486,12 @@ fun RupeeOrbitRoot(
             vm.clearStatusBanner()
         }
     }
+    LaunchedEffect(subscriptionState.statusMessage) {
+        subscriptionState.statusMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            vm.clearSubscriptionStatus()
+        }
+    }
 
     RupeeOrbitTheme(style = currentTheme) {
         CompositionLocalProvider(
@@ -462,7 +501,26 @@ fun RupeeOrbitRoot(
         if (googleEmail.isBlank()) {
             GoogleSignInGateScreen(
                 snackbarHostState = snackbarHostState,
+                monthlyPrice = subscriptionState.monthlyPrice,
+                yearlyPrice = subscriptionState.yearlyPrice,
                 onSignInWithGoogle = triggerGoogleSignIn
+            )
+            return@CompositionLocalProvider
+        }
+        // Paywall modal (post-trial is Read-Only Mode so users can dismiss back to Insights & Drive Restore!)
+        if (showPaywallManually) {
+            PaywallScreen(
+                uiState = subscriptionState,
+                googleEmail = googleEmail,
+                isLocked = isAppLocked,
+                snackbarHostState = snackbarHostState,
+                onSubscribe = { plan ->
+                    val act = context as? Activity
+                    if (act != null) vm.launchSubscription(act, plan)
+                },
+                onRestorePurchases = { vm.restoreSubscriptionPurchases() },
+                onSwitchGoogleAccount = triggerGoogleSignIn,
+                onBack = { showPaywallManually = false }
             )
             return@CompositionLocalProvider
         }
@@ -519,21 +577,71 @@ fun RupeeOrbitRoot(
                             if (next != MainTab.ANALYSIS) analysisCustomStart = false
                         },
                         onAddClick = {
-                            editingTx = null
-                            voicePrefill = null
-                            initialAddType = TransactionType.EXPENSE
-                            initialToAccountId = null
-                            initialAddTitle = ""
-                            showAddSheet = true
+                            requireWriteAccess("add transactions") {
+                                editingTx = null
+                                voicePrefill = null
+                                initialAddType = TransactionType.EXPENSE
+                                initialToAccountId = null
+                                initialAddTitle = ""
+                                showAddSheet = true
+                            }
                         }
                     )
                 }
             ) { innerPadding ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = innerPadding.calculateTopPadding())
                 ) {
+                    if (isAppLocked) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = tokens.statusWarning.copy(alpha = if (tokens.isDark) 0.18f else 0.12f),
+                            border = BorderStroke(1.dp, tokens.statusWarning.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Read-Only Mode • Trial Ended",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "View Insights & Restore Drive backups freely. Subscribe to add or sync.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = { showPaywallManually = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = tokens.pillActiveBg,
+                                        contentColor = tokens.pillActiveText
+                                    ),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("Upgrade", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when (selectedTab) {
                         MainTab.HOME -> HomeScreen(
                             accounts = accounts,
@@ -552,7 +660,9 @@ fun RupeeOrbitRoot(
                             },
                             onVoiceAddClick = launchVoiceEntry,
                             onScanSmsClick = {
-                                if (hasSmsPermission) vm.scanSmsInbox() else requestSmsPermissions()
+                                requireWriteAccess("sync bank SMS & RCS") {
+                                    if (hasSmsPermission) vm.scanSmsInbox() else requestSmsPermissions()
+                                }
                             },
                             onScanScreenshotClick = triggerScreenshotScan,
                             onOpenAccounts = { selectedTab = MainTab.ACCOUNTS },
@@ -560,7 +670,12 @@ fun RupeeOrbitRoot(
                             onOpenDuplicatesInMore = { selectedTab = MainTab.MORE; moreSection = MoreSection.DUPLICATES },
                             onOpenDebtsInMore = { selectedTab = MainTab.MORE; moreSection = MoreSection.DEBTS },
                             onOpenScheduledInMore = { selectedTab = MainTab.MORE; moreSection = MoreSection.SCHEDULED },
-                            onEditTransaction = { tx -> editingTx = tx; showAddSheet = true }
+                            onEditTransaction = { tx ->
+                                requireWriteAccess("edit transactions") {
+                                    editingTx = tx
+                                    showAddSheet = true
+                                }
+                            }
                         )
 
                         MainTab.ANALYSIS -> AnalysisScreen(
@@ -572,7 +687,12 @@ fun RupeeOrbitRoot(
                             amountsHidden = amountsHidden,
                             onToggleAmountsHidden = { vm.toggleAmountsHidden() },
                             onExportCsvClick = triggerExportCsv,
-                            onEditTransaction = { tx -> editingTx = tx; showAddSheet = true }
+                            onEditTransaction = { tx ->
+                                requireWriteAccess("edit transactions") {
+                                    editingTx = tx
+                                    showAddSheet = true
+                                }
+                            }
                         )
 
                         MainTab.ACCOUNTS -> AccountsScreen(
@@ -581,24 +701,33 @@ fun RupeeOrbitRoot(
                             transactions = transactions,
                             amountsHidden = amountsHidden,
                             onToggleAmountsHidden = { vm.toggleAmountsHidden() },
-                            onSaveAccount = { vm.saveAccount(it) },
-                            onDeleteAccount = { vm.deleteAccount(it) },
-                            onEditTransaction = { tx -> editingTx = tx; showAddSheet = true },
+                            onSaveAccount = { acc -> requireWriteAccess("add or edit accounts") { vm.saveAccount(acc) } },
+                            onDeleteAccount = { accId -> requireWriteAccess("delete accounts") { vm.deleteAccount(accId) } },
+                            onEditTransaction = { tx ->
+                                requireWriteAccess("edit transactions") {
+                                    editingTx = tx
+                                    showAddSheet = true
+                                }
+                            },
                             onTransferClick = {
-                                editingTx = null
-                                voicePrefill = null
-                                initialAddType = TransactionType.TRANSFER
-                                initialToAccountId = null
-                                initialAddTitle = ""
-                                showAddSheet = true
+                                requireWriteAccess("record transfers") {
+                                    editingTx = null
+                                    voicePrefill = null
+                                    initialAddType = TransactionType.TRANSFER
+                                    initialToAccountId = null
+                                    initialAddTitle = ""
+                                    showAddSheet = true
+                                }
                             },
                             onPayLoanEmiClick = { targetAcc ->
-                                editingTx = null
-                                voicePrefill = null
-                                initialAddType = TransactionType.TRANSFER
-                                initialToAccountId = targetAcc.id
-                                initialAddTitle = if (targetAcc.type == com.rupeeorbit.app.model.AccountType.LOAN) "${targetAcc.name} EMI" else "${targetAcc.name} Bill Payment"
-                                showAddSheet = true
+                                requireWriteAccess("record EMI or bill payments") {
+                                    editingTx = null
+                                    voicePrefill = null
+                                    initialAddType = TransactionType.TRANSFER
+                                    initialToAccountId = targetAcc.id
+                                    initialAddTitle = if (targetAcc.type == com.rupeeorbit.app.model.AccountType.LOAN) "${targetAcc.name} EMI" else "${targetAcc.name} Bill Payment"
+                                    showAddSheet = true
+                                }
                             }
                         )
 
@@ -622,32 +751,49 @@ fun RupeeOrbitRoot(
                             autoBackupEnabled = autoBackupEnabled,
                             onToggleAutoBackup = { vm.setAutoBackupEnabled(it) },
                             hasSmsPermission = hasSmsPermission,
+                            hasNotificationAccess = hasNotificationAccess,
+                            onOpenNotificationAccess = {
+                                requireWriteAccess("enable RCS auto-sync") {
+                                    com.rupeeorbit.app.sms.BankNotificationListenerService.openNotificationAccessSettings(context)
+                                }
+                            },
                             onSignInGoogle = triggerGoogleSignIn,
                             onSignOutGoogle = { vm.setGoogleAccountEmail("") },
                             onSelectTheme = { vm.setThemeStyle(it.name); vm.showMessage("Theme: ${it.label}") },
-                            onUpdateBudget = { vm.setMonthlyBudget(it) },
-                            onUpdateCategoryBudget = { cat, limit -> vm.setCategoryBudget(cat, limit) },
-                            onEditTransaction = { tx -> editingTx = tx; showAddSheet = true },
-                            onMergeDuplicate = { vm.mergeDuplicate(it) },
-                            onDismissDuplicate = { vm.dismissDuplicate(it) },
-                            onClearAllTransactions = { resetBal -> vm.clearAllTransactions(resetBal) },
-                            onSaveCategory = { vm.saveCategory(it) },
-                            onSetDefaultCategory = { vm.setDefaultCategory(it) },
-                            onDeleteCategory = { vm.deleteCategory(it) },
-                            onSaveDebt = { vm.saveDebt(it) },
-                            onSettleDebt = { vm.settleDebt(it) },
-                            onDeleteDebt = { vm.deleteDebt(it) },
-                            onSaveScheduled = { vm.saveScheduled(it) },
-                            onDeleteScheduled = { vm.deleteScheduled(it) },
-                            onRunScheduledNow = { vm.runScheduledNow(it) },
-                            onProcessDueScheduled = { vm.processDueScheduled() },
-                            onRequestSmsPermission = requestSmsPermissions,
-                            onScanSmsInbox = {
-                                if (hasSmsPermission) vm.scanSmsInbox() else requestSmsPermissions()
+                            onUpdateBudget = { limit -> requireWriteAccess("update budgets") { vm.setMonthlyBudget(limit) } },
+                            onUpdateCategoryBudget = { cat, limit -> requireWriteAccess("update category budgets") { vm.setCategoryBudget(cat, limit) } },
+                            onEditTransaction = { tx ->
+                                requireWriteAccess("edit transactions") {
+                                    editingTx = tx
+                                    showAddSheet = true
+                                }
                             },
-                            onSimulateBankSms = { sender, body -> vm.simulateBankSms(sender, body) },
+                            onMergeDuplicate = { cand -> requireWriteAccess("merge duplicates") { vm.mergeDuplicate(cand) } },
+                            onDismissDuplicate = { cand -> requireWriteAccess("manage duplicates") { vm.dismissDuplicate(cand) } },
+                            onClearAllTransactions = { resetBal -> requireWriteAccess("modify transactions") { vm.clearAllTransactions(resetBal) } },
+                            onSaveCategory = { cat -> requireWriteAccess("manage categories") { vm.saveCategory(cat) } },
+                            onSetDefaultCategory = { cat -> requireWriteAccess("manage categories") { vm.setDefaultCategory(cat) } },
+                            onDeleteCategory = { cat -> requireWriteAccess("manage categories") { vm.deleteCategory(cat) } },
+                            onSaveDebt = { d -> requireWriteAccess("record debts") { vm.saveDebt(d) } },
+                            onSettleDebt = { d -> requireWriteAccess("settle debts") { vm.settleDebt(d) } },
+                            onDeleteDebt = { d -> requireWriteAccess("delete debts") { vm.deleteDebt(d) } },
+                            onSaveScheduled = { s -> requireWriteAccess("manage scheduled payments") { vm.saveScheduled(s) } },
+                            onDeleteScheduled = { s -> requireWriteAccess("manage scheduled payments") { vm.deleteScheduled(s) } },
+                            onRunScheduledNow = { s -> requireWriteAccess("record scheduled transactions") { vm.runScheduledNow(s) } },
+                            onProcessDueScheduled = { requireWriteAccess("record scheduled transactions") { vm.processDueScheduled() } },
+                            onRequestSmsPermission = { requireWriteAccess("enable SMS auto-read") { requestSmsPermissions() } },
+                            onScanSmsInbox = {
+                                requireWriteAccess("sync bank SMS & RCS") {
+                                    if (hasSmsPermission) vm.scanSmsInbox() else requestSmsPermissions()
+                                }
+                            },
+                            onSimulateBankSms = { sender, body ->
+                                requireWriteAccess("sync bank SMS & RCS") {
+                                    vm.simulateBankSms(sender, body)
+                                }
+                            },
                             onExportCsv = triggerExportCsv,
-                            onImportCsv = triggerImportCsv,
+                            onImportCsv = { requireWriteAccess("import CSV transactions") { triggerImportCsv() } },
                             onScanScreenshot = triggerScreenshotScan,
                             onBackupGoogleDrive = triggerDriveBackup,
                             onRestoreGoogleDrive = triggerDriveRestore,
@@ -657,11 +803,14 @@ fun RupeeOrbitRoot(
                                 showSpotlightTourManually = true
                             },
                             onOpenFeatureGuide = { showGuideManually = true },
+                            onOpenSubscription = { showPaywallManually = true },
+                            subscriptionAccess = subscriptionState.access,
                             onOpenCustomAnalysis = {
                                 analysisCustomStart = true
                                 selectedTab = MainTab.ANALYSIS
                             }
                         )
+                    }
                     }
                 }
             }

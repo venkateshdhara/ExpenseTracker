@@ -12,6 +12,7 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.rupeeorbit.app.model.*
+import com.rupeeorbit.app.sms.ParsedBalanceUpdate
 import com.rupeeorbit.app.sms.ParsedSmsTransaction
 import com.rupeeorbit.app.sms.SmsParser
 import com.rupeeorbit.app.voice.VoiceParsedTransaction
@@ -49,7 +50,8 @@ data class ScreenshotOcrResult(
     val appSource: UpiAppSource,
     val prefill: VoiceParsedTransaction,
     val referenceNumber: String?,
-    val rawText: String
+    val rawText: String,
+    val balanceUpdate: ParsedBalanceUpdate? = null
 )
 
 object UpiScreenshotOcr {
@@ -201,6 +203,33 @@ object UpiScreenshotOcr {
             Regex("""(?m)^\s*(?:[^a-z0-9\n]{0,2}|[a-z0-9]\s+)?received\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(fullText)
         val isIncome = hasExplicitIncome && !hasExplicitDebit
         val txType = if (isIncome) TransactionType.INCOME else TransactionType.EXPENSE
+
+        // 2b. Check if this screenshot is an RCS / SMS Bank Balance Card (e.g. HDFC Bank RCS Account Balance)
+        if (!hasExplicitDebit && !hasExplicitIncome && source == UpiAppSource.GENERIC_UPI) {
+            val detectedBalance = SmsParser.parseBalanceUpdate(
+                sender = "",
+                body = fullText,
+                timestamp = System.currentTimeMillis(),
+                allowOcrCurrencyFallback = true
+            )
+            if (detectedBalance != null) {
+                return ScreenshotOcrResult(
+                    appSource = source,
+                    prefill = VoiceParsedTransaction(
+                        type = TransactionType.INCOME,
+                        amount = detectedBalance.balance,
+                        title = "${detectedBalance.bankHint ?: "Bank"} Balance Update",
+                        note = "RCS Balance Screenshot",
+                        categoryId = null,
+                        accountId = null,
+                        sourceLabel = "Bank Balance Card"
+                    ),
+                    referenceNumber = null,
+                    rawText = fullText,
+                    balanceUpdate = detectedBalance
+                )
+            }
+        }
 
         // 3. Extract Amount (app-specific + layout-aware + cross-verified against ₹ OCR quirks)
         val amount = extractAmount(lines, fullText, source, imageWidth, imageHeight)
@@ -472,10 +501,18 @@ object UpiScreenshotOcr {
 
     // --- DATE & TIME EXTRACTION ---
 
-    private val phonePeDateRegex = Regex("""(?i)(\d{1,2}:\d{2}\s*[ap]m)\s+on\s+(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\s+\d{2,4})""")
-    private val dmyTimeDateRegex = Regex("""(?i)(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\s+\d{2,4})[,\s]+(\d{1,2}:\d{2}\s*[ap]m)""")
-    private val mdyTimeDateRegex = Regex("""(?i)([A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{2,4})[,\s]+(\d{1,2}:\d{2}\s*[ap]m)""")
-    private val slashDateRegex = Regex("""(?i)(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})[,\s]+(\d{1,2}:\d{2}(?:\s*[ap]m)?)""")
+    // Handles: "05:17 pm on 11 Dec 2026", "09:07 AM, 16 Jul 2026", "09:07 AM • 16th Jul 26", "09:07, 16 Jul 2026"
+    private val timeFirstDmyRegex = Regex("""(?i)(\d{1,2}:\d{2}(?:\s*[ap]m)?)\s*(?:on|,|•|\||-)?\s+(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\s+\d{2,4})""")
+    // Handles: "09:07 AM, Jul 16, 2026", "09:07 AM on Jul 16 2026"
+    private val timeFirstMdyRegex = Regex("""(?i)(\d{1,2}:\d{2}(?:\s*[ap]m)?)\s*(?:on|,|•|\||-)?\s+([A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{2,4})""")
+    // Handles: "09:07 AM, 16/07/2026" or "09:07 AM, 16-07-26"
+    private val timeFirstSlashRegex = Regex("""(?i)(\d{1,2}:\d{2}(?:\s*[ap]m)?)\s*(?:on|,|•|\||-)?\s+(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})""")
+    // Handles: "7 Dec 2026, 12:37 pm", "29th Dec 26, 07:33 pm", "16 Jul 2026 09:07 AM"
+    private val dmyTimeDateRegex = Regex("""(?i)(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\s+\d{2,4})\s*(?:at|,|•|\||-)?\s+(\d{1,2}:\d{2}(?:\s*[ap]m)?)""")
+    // Handles: "Dec 7, 2026, 12:37 pm"
+    private val mdyTimeDateRegex = Regex("""(?i)([A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{2,4})\s*(?:at|,|•|\||-)?\s+(\d{1,2}:\d{2}(?:\s*[ap]m)?)""")
+    // Handles: "11/12/2026 05:17 pm", "11-12-2026, 17:17"
+    private val slashDateRegex = Regex("""(?i)(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\s*(?:at|,|•|\||-)?\s+(\d{1,2}:\d{2}(?:\s*[ap]m)?)""")
 
     private fun extractTimestamp(lines: List<OcrLine>, fullText: String, source: UpiAppSource, imgW: Int): Long? {
         // Special BHIM column join: "Date & Time" header may wrap "29th Dec 26," and "07:33 pm" across 2 lines in the right column
@@ -494,34 +531,70 @@ object UpiScreenshotOcr {
         return parseAnyDateString(collapsed)
     }
 
+    private fun normalizeTimePart(rawTime: String): String {
+        return rawTime.trim()
+            .uppercase(Locale.US)
+            .replace(Regex("""(\d{1,2}:\d{2})\s*([AP]M)"""), "$1 $2")
+            .replace(Regex("""\s+"""), " ")
+    }
+
     private fun parseAnyDateString(raw: String): Long? {
         val cleaned = raw.replace("\n", " ").replace(Regex("""\s+"""), " ")
 
-        // 1. PhonePe: "05:17 pm on 11 Dec 2026"
-        phonePeDateRegex.find(cleaned)?.let { m ->
-            val timePart = m.groupValues[1].uppercase(Locale.US).replace(Regex("""\s+"""), " ")
+        // 1. Time-first DMY (PhonePe "05:17 pm on 11 Dec 2026", Paytm "09:07 AM, 16 Jul 2026")
+        timeFirstDmyRegex.find(cleaned)?.let { m ->
+            val timePart = normalizeTimePart(m.groupValues[1])
             val datePart = normalizeOrdinalAndYear(m.groupValues[2])
-            tryParseDate("$datePart $timePart", listOf("d MMM yyyy h:mm a", "d MMMM yyyy h:mm a"))?.let { return it }
+            tryParseDate(
+                "$datePart $timePart",
+                listOf("d MMM yyyy h:mm a", "d MMMM yyyy h:mm a", "d MMM yyyy HH:mm", "d MMMM yyyy HH:mm")
+            )?.let { return it }
         }
 
-        // 2. GPay / BHIM: "7 Dec 2026, 12:37 pm" or "29th Dec 26, 07:33 pm"
+        // 2. Time-first MDY ("09:07 AM, Jul 16, 2026")
+        timeFirstMdyRegex.find(cleaned)?.let { m ->
+            val timePart = normalizeTimePart(m.groupValues[1])
+            val datePart = normalizeOrdinalAndYear(m.groupValues[2].replace(",", ""))
+            tryParseDate(
+                "$datePart $timePart",
+                listOf("MMM d yyyy h:mm a", "MMMM d yyyy h:mm a", "MMM d yyyy HH:mm", "MMMM d yyyy HH:mm")
+            )?.let { return it }
+        }
+
+        // 3. Time-first numeric ("09:07 AM, 16/07/2026")
+        timeFirstSlashRegex.find(cleaned)?.let { m ->
+            val timePart = normalizeTimePart(m.groupValues[1])
+            val datePart = m.groupValues[2].replace("/", "-")
+            tryParseDate(
+                "$datePart $timePart",
+                listOf("dd-MM-yyyy h:mm a", "dd-MM-yy h:mm a", "dd-MM-yyyy HH:mm", "dd-MM-yy HH:mm")
+            )?.let { return it }
+        }
+
+        // 4. Date-first DMY (GPay / BHIM: "7 Dec 2026, 12:37 pm" or "29th Dec 26, 07:33 pm")
         dmyTimeDateRegex.find(cleaned)?.let { m ->
             val datePart = normalizeOrdinalAndYear(m.groupValues[1])
-            val timePart = m.groupValues[2].uppercase(Locale.US).replace(Regex("""\s+"""), " ")
-            tryParseDate("$datePart $timePart", listOf("d MMM yyyy h:mm a", "d MMMM yyyy h:mm a"))?.let { return it }
+            val timePart = normalizeTimePart(m.groupValues[2])
+            tryParseDate(
+                "$datePart $timePart",
+                listOf("d MMM yyyy h:mm a", "d MMMM yyyy h:mm a", "d MMM yyyy HH:mm", "d MMMM yyyy HH:mm")
+            )?.let { return it }
         }
 
-        // 3. "Dec 7, 2026, 12:37 pm"
+        // 5. Date-first MDY ("Dec 7, 2026, 12:37 pm")
         mdyTimeDateRegex.find(cleaned)?.let { m ->
             val datePart = normalizeOrdinalAndYear(m.groupValues[1].replace(",", ""))
-            val timePart = m.groupValues[2].uppercase(Locale.US).replace(Regex("""\s+"""), " ")
-            tryParseDate("$datePart $timePart", listOf("MMM d yyyy h:mm a", "MMMM d yyyy h:mm a"))?.let { return it }
+            val timePart = normalizeTimePart(m.groupValues[2])
+            tryParseDate(
+                "$datePart $timePart",
+                listOf("MMM d yyyy h:mm a", "MMMM d yyyy h:mm a", "MMM d yyyy HH:mm", "MMMM d yyyy HH:mm")
+            )?.let { return it }
         }
 
-        // 4. "11/12/2026 05:17 pm" or "11-12-2026 17:17"
+        // 6. Numeric date-first ("11/12/2026 05:17 pm" or "11-12-2026 17:17")
         slashDateRegex.find(cleaned)?.let { m ->
             val datePart = m.groupValues[1].replace("/", "-")
-            val timePart = m.groupValues[2].uppercase(Locale.US).trim()
+            val timePart = normalizeTimePart(m.groupValues[2])
             tryParseDate(
                 "$datePart $timePart",
                 listOf("dd-MM-yyyy h:mm a", "dd-MM-yy h:mm a", "dd-MM-yyyy HH:mm", "dd-MM-yy HH:mm")
@@ -618,7 +691,7 @@ object UpiScreenshotOcr {
         "FEDERAL", "JUPITER", "YES BANK", "INDUSIND", "CANARA", "BOB", "PNB", "PAYTM", "AIRTEL"
     )
     private val maskedAccountRegex = Regex("""(?i)(?:[0-9]{0,6}[X*•]{2,}[-\s]*([0-9]{2,4}))\b""")
-    private val bankWithLast4Regex = Regex("""(?i)(?:ICICI|HDFC|SBI|AXIS|IDFC|RBL|KOTAK|UNION|FEDERAL|JUPITER|YES|INDUSIND|CANARA|BOB|PNB)\s*(?:Bank)?\s*[-•*X\s]*([0-9]{2,4})\b""")
+    private val bankWithLast4Regex = Regex("""(?i)(?:ICICI|HDFC|SBI|AXIS|IDFC|RBL|KOTAK|UNION|FEDERAL|JUPITER|YES|INDUSIND|CANARA|BOB|PNB)(?:\s+(?:Bank|Of|India|First|Mahindra|State))*[\s\-•*X]+([0-9]{2,4})\b""")
 
     private fun matchAccount(
         lines: List<OcrLine>,
@@ -628,7 +701,7 @@ object UpiScreenshotOcr {
     ): Long? {
         if (accounts.isEmpty()) return null
 
-        // Focus on account-related section lines first so we don't pick the merchant's bank (like @hdfcbank in PhonePe!)
+        // Focus on account-related section lines first so we don't pick the merchant's bank (like @hdfcbank in PhonePe or ******3875@ptyes in Paytm!)
         val accountRegionText = buildString {
             when (source) {
                 UpiAppSource.PHONEPE -> {
@@ -650,7 +723,24 @@ object UpiScreenshotOcr {
                     lines.filter { !it.text.contains("@") && !it.text.startsWith("To:", ignoreCase = true) }
                         .forEach { appendLine(it.text) }
                 }
-                else -> append(fullText)
+                UpiAppSource.PAYTM -> {
+                    // Paytm shows "From: NAME", "UPI ID: ***@ptyes", then "Union Bank Of India -" and "6432" (sometimes wrapped across 2 lines)
+                    val fromAnchor = lines.firstOrNull { it.text.startsWith("From:", ignoreCase = true) }
+                    val candidateLines = if (fromAnchor != null) {
+                        lines.filter {
+                            it.top >= fromAnchor.top - 10 &&
+                                it.top <= fromAnchor.bottom + 260 &&
+                                !it.text.contains("@") &&
+                                !it.text.contains("powered by", ignoreCase = true) &&
+                                !it.text.contains("upi ref", ignoreCase = true)
+                        }
+                    } else {
+                        lines.filter { !it.text.contains("@") && !it.text.contains("powered by", ignoreCase = true) }
+                    }
+                    // Join with space so "Union Bank Of India -" + "6432" matches cleanly as "Union Bank Of India - 6432"
+                    append(candidateLines.joinToString(" ") { it.text })
+                }
+                else -> append(lines.filter { !it.text.contains("@") && !it.text.contains("powered by", ignoreCase = true) }.joinToString(" ") { it.text })
             }
         }.ifBlank { fullText }
 

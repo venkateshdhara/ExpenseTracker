@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rupeeorbit.app.billing.SubscriptionConfig
 import com.rupeeorbit.app.ui.components.NeoPopButton
 import com.rupeeorbit.app.ui.components.OrbitBrandMark
 import com.rupeeorbit.app.ui.components.SoftCard
@@ -29,6 +31,8 @@ import com.rupeeorbit.app.ui.theme.LocalOrbitTokens
 @Composable
 fun GoogleSignInGateScreen(
     snackbarHostState: SnackbarHostState,
+    monthlyPrice: String = SubscriptionConfig.FALLBACK_MONTHLY_PRICE,
+    yearlyPrice: String = SubscriptionConfig.FALLBACK_YEARLY_PRICE,
     onSignInWithGoogle: () -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
@@ -126,13 +130,126 @@ fun GoogleSignInGateScreen(
                     }
                 }
 
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(16.dp))
+
+                // Transparent 7-Day Free Trial & Pricing Disclosure Card
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = tokens.cardBg,
+                    border = BorderStroke(1.2.dp, tokens.goldAccent.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = tokens.goldAccent.copy(alpha = 0.16f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = tokens.goldAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${SubscriptionConfig.TRIAL_DURATION_DAYS}-DAY FREE TRIAL",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 0.8.sp,
+                                        color = tokens.goldAccent
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Full access included",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                color = tokens.surfaceElevated,
+                                border = BorderStroke(1.dp, tokens.cardBorder.copy(alpha = 0.6f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "MONTHLY",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "$monthlyPrice / mo",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Black,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                color = tokens.accentColor.copy(alpha = if (tokens.isDark) 0.16f else 0.10f),
+                                border = BorderStroke(1.dp, tokens.accentColor.copy(alpha = 0.5f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "YEARLY • BEST VALUE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tokens.accentColor
+                                    )
+                                    Text(
+                                        text = "$yearlyPrice / yr",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Black,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Try every feature free for ${SubscriptionConfig.TRIAL_DURATION_DAYS} days—no card needed to start. After the trial, view insights & restore Drive backups in Read-Only mode, or choose $monthlyPrice/month or $yearlyPrice/year in Google Play to keep adding & syncing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(22.dp))
 
                 // Primary NeoPOP Google Sign-In CTA
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     NeoPopButton(
                         text = "CONTINUE WITH GOOGLE",
@@ -142,7 +259,7 @@ fun GoogleSignInGateScreen(
                     )
 
                     Text(
-                        text = "Required to link your personal Google Drive backup folder.",
+                        text = "Starts your ${SubscriptionConfig.TRIAL_DURATION_DAYS}-day free trial & links your private Drive backup folder.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

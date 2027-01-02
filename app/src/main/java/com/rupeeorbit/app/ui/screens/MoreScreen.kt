@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rupeeorbit.app.billing.SubscriptionAccessState
 import com.rupeeorbit.app.data.DuplicateCandidate
 import com.rupeeorbit.app.data.GoogleDriveApiClient
 import com.rupeeorbit.app.model.*
@@ -77,6 +78,8 @@ fun MoreScreen(
     autoBackupEnabled: Boolean,
     onToggleAutoBackup: (Boolean) -> Unit,
     hasSmsPermission: Boolean,
+    hasNotificationAccess: Boolean = false,
+    onOpenNotificationAccess: () -> Unit = {},
     onSignInGoogle: () -> Unit,
     onSignOutGoogle: () -> Unit,
     onSelectTheme: (OrbitThemeStyle) -> Unit,
@@ -106,6 +109,8 @@ fun MoreScreen(
     onRestoreGoogleDrive: () -> Unit,
     onOpenSpotlightTour: () -> Unit = {},
     onOpenFeatureGuide: () -> Unit = {},
+    onOpenSubscription: () -> Unit = {},
+    subscriptionAccess: SubscriptionAccessState = SubscriptionAccessState.TrialActive(7, 168),
     onOpenCustomAnalysis: () -> Unit
 ) {
     BackHandler(enabled = section != MoreSection.MENU) {
@@ -139,6 +144,8 @@ fun MoreScreen(
             onClearAllTransactions = onClearAllTransactions,
             onOpenSpotlightTour = onOpenSpotlightTour,
             onOpenFeatureGuide = onOpenFeatureGuide,
+            onOpenSubscription = onOpenSubscription,
+            subscriptionAccess = subscriptionAccess,
             onOpenCustomAnalysis = onOpenCustomAnalysis
         )
         MoreSection.CALENDAR_VIEW -> CalendarAndDayViewScreen(
@@ -218,10 +225,12 @@ fun MoreScreen(
         )
         MoreSection.SMS_CENTER -> SmsAutoReaderScreen(
             hasPermission = hasSmsPermission,
+            hasNotificationAccess = hasNotificationAccess,
             smsTransactions = transactions.filter { it.isFromSms },
             accounts = accounts,
             categories = categories,
             onRequestPermission = onRequestSmsPermission,
+            onOpenNotificationAccess = onOpenNotificationAccess,
             onScanInbox = onScanSmsInbox,
             onSimulateSms = onSimulateBankSms,
             onEditTransaction = onEditTransaction,
@@ -257,6 +266,8 @@ private fun MoreMenuScreen(
     onClearAllTransactions: (Boolean) -> Unit,
     onOpenSpotlightTour: () -> Unit,
     onOpenFeatureGuide: () -> Unit,
+    onOpenSubscription: () -> Unit,
+    subscriptionAccess: SubscriptionAccessState,
     onOpenCustomAnalysis: () -> Unit
 ) {
     val tokens = LocalOrbitTokens.current
@@ -632,6 +643,26 @@ private fun MoreMenuScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionOverline(text = "Account Management")
                 SoftCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                    val (subSubtitle, subBadge, subBadgeColor) = when (subscriptionAccess) {
+                        is SubscriptionAccessState.LifetimeFree ->
+                            Triple("Complimentary permanent Pro access", "Lifetime Free", tokens.statusSuccess)
+                        is SubscriptionAccessState.ActiveSubscription ->
+                            Triple("Active Google Play subscription", "Pro Active", tokens.statusSuccess)
+                        is SubscriptionAccessState.TrialActive ->
+                            Triple("7-day free trial • ₹89/mo or ₹299/yr after", "${subscriptionAccess.daysLeft}d left", tokens.goldAccent)
+                        is SubscriptionAccessState.LockedTrialExpired ->
+                            Triple("Read-Only Mode • Subscribe to add or sync", "Read-Only", tokens.statusWarning)
+                    }
+                    UtilityActionRow(
+                        icon = Icons.Rounded.WorkspacePremium,
+                        iconTint = tokens.goldAccent,
+                        title = "Subscription & Plan",
+                        subtitle = subSubtitle,
+                        badgeText = subBadge,
+                        badgeColor = subBadgeColor,
+                        onClick = onOpenSubscription
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = tokens.subtleDivider)
                     if (isGoogleSignedIn) {
                         UtilityActionRow(
                             icon = Icons.AutoMirrored.Rounded.Logout,

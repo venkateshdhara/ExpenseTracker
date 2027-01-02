@@ -5,6 +5,7 @@ import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.reminders.CreditCardBillReminderScheduler
 import com.rupeeorbit.app.reminders.DailyDriveBackupScheduler
 import com.rupeeorbit.app.reminders.DebtReminderScheduler
+import com.rupeeorbit.app.sms.ParsedBalanceUpdate
 import com.rupeeorbit.app.sms.ParsedSmsTransaction
 import com.rupeeorbit.app.sms.SmsParser
 import com.rupeeorbit.app.util.Formatters
@@ -21,12 +22,25 @@ data class DuplicateCandidate(
     val timeDiffMinutes: Long
 )
 
+data class BalanceUpdateResult(
+    val account: Account,
+    val previousBalance: Double,
+    val newBalance: Double,
+    val reportedBalance: Double
+)
+
+data class SmsBatchImportResult(
+    val importedCount: Int,
+    val balanceUpdates: List<BalanceUpdateResult>
+)
+
 class RupeeOrbitRepository private constructor(private val appContext: Context) {
 
     private val db = RupeeOrbitDatabase(appContext)
-    // Universal reference extractors (works across ALL Indian banks: UPI RRN, NEFT/IMPS UTR, NACH/ACH, Card Ref, BillPay)
+    // Universal reference extractors (works across ALL Indian payment rails:
+    // 12-digit UPI RRN / IMPS Ref, 16-22 char RBI NEFT/RTGS UTR, NACH Batch ID, Card Ref, BillPay)
     private val numericRefRegex = Regex("""\b([0-9]{10,18})\b""")
-    private val alphaNumRefRegex = Regex("""\b([A-Za-z]{2,6}[0-9][A-Za-z0-9]{1,18})\b""")
+    private val alphaNumRefRegex = Regex("""\b([A-Za-z]{2,6}[0-9][A-Za-z0-9]{1,20})\b""")
     private val smsFooterSplitRegex = Regex("""(?i)\bto\s+dispute\b|\bcall\s+1800|\bif\s+not\s+done\b|\bsms\s+block\b|\bfor\s+disput|\bnot\s+you\?""")
 
     private val _accounts = MutableStateFlow<List<Account>>(emptyList())
@@ -50,7 +64,7 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
     private val _categoryBudgets = MutableStateFlow<Map<Long, Double>>(emptyMap())
     val categoryBudgets: StateFlow<Map<Long, Double>> = _categoryBudgets.asStateFlow()
 
-    private val _themeStyle = MutableStateFlow("OBSIDIAN_PRO")
+    private val _themeStyle = MutableStateFlow("PURE_PEARL")
     val themeStyle: StateFlow<String> = _themeStyle.asStateFlow()
 
     private val _googleAccountEmail = MutableStateFlow("")
@@ -97,7 +111,7 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
         _scheduled.value = db.getAllScheduledTransactions()
         _monthlyBudget.value = db.getSetting("monthly_budget", "45000.0").toDoubleOrNull() ?: 45000.0
         _categoryBudgets.value = parseCategoryBudgets(db.getSetting("category_budgets", "{}"))
-        _themeStyle.value = db.getSetting("theme_style", "OBSIDIAN_PRO")
+        _themeStyle.value = db.getSetting("theme_style", "PURE_PEARL")
         _googleAccountEmail.value = db.getSetting("google_email", "")
         _lastBackupTime.value = db.getSetting("last_backup_time", "Not backed up yet")
         val rawBackupUri = db.getSetting("backup_file_uri", "")
@@ -380,7 +394,8 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
 
     fun deleteTransaction(tx: Transaction) {
         applyBalanceEffect(tx, reverse = true)
-        tx.sourceSmsHash?.let { db.markSmsHashResolved(it) }
+        // Allow deleted SMS transactions to be re-logged when the user taps Sync SMS
+        db.unmarkSmsHashResolved(tx.sourceSmsHash)
         db.deleteTransaction(tx.id)
         refreshAll()
     }
@@ -539,9 +554,9 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
         return isSourceDebitLeg || isDestinationCreditLeg
     }
 
-    /** High-speed batch SMS ingestion: single SQLite transaction + in-memory indices (zero per-message full-table scans!). */
-    fun recordBatchFromSms(messages: List<Triple<String, String, Long>>, refresh: Boolean = true): Int {
-        val imported = db.runInTransaction {
+    /** High-speed batch SMS & RCS ingestion: single SQLite transaction + in-memory indices (zero per-message full-table scans!). */
+    fun recordBatchFromSms(messages: List<Triple<String, String, Long>>, refresh: Boolean = true): SmsBatchImportResult {
+        val result = db.runInTransaction {
             val allCategories = db.getAllCategories()
             val validExpIds = allCategories.filter { it.type == CategoryType.EXPENSE }.map { it.id }.toSet()
             val validIncIds = allCategories.filter { it.type == CategoryType.INCOME }.map { it.id }.toSet()
@@ -556,9 +571,14 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
             val seenHashes = mutableSetOf<String>()
 
             var count = 0
+            val pendingBalanceUpdates = mutableListOf<ParsedBalanceUpdate>()
             // Process oldest -> newest so chronological merchant category inheritance stays accurate
             for ((sender, body, ts) in messages.sortedBy { it.third }) {
-                val parsed = SmsParser.parse(sender, body, ts) ?: continue
+                val parsed = SmsParser.parse(sender, body, ts)
+                if (parsed == null) {
+                    SmsParser.parseBalanceUpdate(sender, body, ts)?.let { pendingBalanceUpdates.add(it) }
+                    continue
+                }
                 if (parsed.smsHash in seenHashes || db.hasSmsHash(parsed.smsHash)) continue
                 seenHashes.add(parsed.smsHash)
 
@@ -604,8 +624,10 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
                         isFromSms = true
                     )
                     db.updateTransaction(updated)
-                    db.markSmsHashResolved(parsed.smsHash)
-                    existingMatch.sourceSmsHash?.let { db.markSmsHashResolved(it) }
+                    // Only mark the absorbed secondary SMS hash as resolved when the primary already holds a different hash
+                    if (existingMatch.sourceSmsHash != null && existingMatch.sourceSmsHash != parsed.smsHash) {
+                        db.markSmsHashResolved(parsed.smsHash)
+                    }
                     // Update in-memory list so subsequent messages in the same batch see the merged state
                     val list = txnsByCents[cents]
                     if (list != null) {
@@ -642,10 +664,168 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
                     count++
                 }
             }
-            count
+            val appliedBalances = mutableListOf<BalanceUpdateResult>()
+            for (balUpdate in pendingBalanceUpdates.sortedBy { it.timestampMillis }) {
+                applyBalanceUpdateInternal(
+                    update = balUpdate,
+                    forceEvenIfOlder = false,
+                    existingCache = accountsList,
+                    byIdCache = accountsById,
+                    existingTxns = allExistingTxns
+                )?.let { appliedBalances.add(it) }
+            }
+            SmsBatchImportResult(importedCount = count, balanceUpdates = appliedBalances)
         }
         if (refresh) refreshAll()
-        return imported
+        return result
+    }
+
+    fun applyBalanceUpdateFromMessage(
+        sender: String,
+        body: String,
+        timestamp: Long = System.currentTimeMillis(),
+        forceEvenIfOlder: Boolean = false,
+        refresh: Boolean = true
+    ): BalanceUpdateResult? {
+        val parsed = SmsParser.parseBalanceUpdate(sender, body, timestamp) ?: return null
+        return applyBalanceUpdate(parsed, forceEvenIfOlder = forceEvenIfOlder, refresh = refresh)
+    }
+
+    fun applyBalanceUpdate(
+        update: ParsedBalanceUpdate,
+        forceEvenIfOlder: Boolean = false,
+        refresh: Boolean = true
+    ): BalanceUpdateResult? {
+        val result = db.runInTransaction {
+            applyBalanceUpdateInternal(update, forceEvenIfOlder = forceEvenIfOlder)
+        }
+        if (result != null && refresh) refreshAll()
+        return result
+    }
+
+    private fun applyBalanceUpdateInternal(
+        update: ParsedBalanceUpdate,
+        forceEvenIfOlder: Boolean,
+        existingCache: MutableList<Account>? = null,
+        byIdCache: MutableMap<Long, Account>? = null,
+        existingTxns: List<Transaction>? = null
+    ): BalanceUpdateResult? {
+        val existing = existingCache ?: db.getAllAccounts().toMutableList()
+        val digits = update.accountLastFour
+        val bankHint = update.bankHint
+
+        fun matchesDigits(acc: Account, targetDigits: String): Boolean {
+            val stored = acc.lastFourDigits
+            val fromName = Regex("""\b([0-9]{3,4})\b""").find(acc.name)?.groupValues?.get(1).orEmpty()
+            return (stored.isNotBlank() && (stored.endsWith(targetDigits) || targetDigits.endsWith(stored))) ||
+                (fromName.isNotBlank() && (fromName.endsWith(targetDigits) || targetDigits.endsWith(fromName)))
+        }
+
+        var account: Account? = null
+        if (!digits.isNullOrBlank()) {
+            val digitMatches = existing.filter { matchesDigits(it, digits) }
+            account = digitMatches.firstOrNull { acc ->
+                acc.type == update.inferredAccountType &&
+                    (bankHint.isNullOrBlank() || acc.name.contains(bankHint, ignoreCase = true))
+            } ?: digitMatches.firstOrNull { it.type == update.inferredAccountType }
+                ?: digitMatches.firstOrNull { bankHint != null && it.name.contains(bankHint, ignoreCase = true) }
+                ?: digitMatches.firstOrNull()
+        } else if (!bankHint.isNullOrBlank()) {
+            val bankMatches = existing.filter {
+                it.type == update.inferredAccountType && it.name.contains(bankHint, ignoreCase = true)
+            }
+            if (bankMatches.size == 1) account = bankMatches.first()
+        }
+
+        if (account == null && !digits.isNullOrBlank()) {
+            val label = buildString {
+                if (!bankHint.isNullOrBlank()) {
+                    append(bankHint)
+                    append(" ")
+                }
+                append(
+                    when (update.inferredAccountType) {
+                        AccountType.CREDIT_CARD -> "Credit Card"
+                        AccountType.LOAN -> "Loan Account"
+                        AccountType.WALLET -> "Wallet"
+                        else -> "Bank"
+                    }
+                )
+                append(" ")
+                append(digits)
+            }.trim()
+            val created = Account(
+                name = label,
+                type = update.inferredAccountType,
+                balance = update.balance,
+                lastFourDigits = digits,
+                accentHex = when (update.inferredAccountType) {
+                    AccountType.CREDIT_CARD -> 0xFF7C3AEDL
+                    AccountType.LOAN -> 0xFFD97706L
+                    AccountType.WALLET -> 0xFF06B6D4L
+                    else -> 0xFF0EA5E9L
+                }
+            )
+            val newId = db.upsertAccount(created)
+            val saved = created.copy(id = newId)
+            existingCache?.add(saved)
+            byIdCache?.put(newId, saved)
+            db.putSetting("bal_sync_ts_$newId", update.timestampMillis.toString())
+            db.putSetting("bal_sync_hash_$newId", update.updateHash)
+            return BalanceUpdateResult(
+                account = saved,
+                previousBalance = 0.0,
+                newBalance = update.balance,
+                reportedBalance = update.balance
+            )
+        }
+
+        val target = account ?: return null
+        val tsKey = "bal_sync_ts_${target.id}"
+        val hashKey = "bal_sync_hash_${target.id}"
+
+        if (!forceEvenIfOlder) {
+            if (db.getSetting(hashKey, "") == update.updateHash) return null
+            val lastSyncTs = db.getSetting(tsKey, "").toLongOrNull() ?: 0L
+            if (lastSyncTs > 0L && update.timestampMillis < lastSyncTs) return null
+        }
+
+        // Reconcile any transactions strictly AFTER the balance message timestamp (+60s grace) so balance stays exact
+        val txns = existingTxns ?: db.getAllTransactions()
+        var postDelta = 0.0
+        val cutoffTs = update.timestampMillis + 60_000L
+        for (tx in txns) {
+            if (tx.timestamp <= cutoffTs) continue
+            if (tx.accountId == target.id) {
+                postDelta += when (tx.type) {
+                    TransactionType.EXPENSE -> if (target.type == AccountType.CREDIT_CARD) +tx.amount else -tx.amount
+                    TransactionType.INCOME -> if (target.type == AccountType.CREDIT_CARD || target.type == AccountType.LOAN) -tx.amount else +tx.amount
+                    TransactionType.TRANSFER -> if (target.type == AccountType.CREDIT_CARD) +tx.amount else -tx.amount
+                }
+            }
+            if (tx.type == TransactionType.TRANSFER && tx.toAccountId == target.id) {
+                postDelta += if (target.type == AccountType.CREDIT_CARD || target.type == AccountType.LOAN) -tx.amount else +tx.amount
+            }
+        }
+
+        val reconciledBalance = update.balance + postDelta
+        db.setAccountBalance(target.id, reconciledBalance)
+        db.putSetting(tsKey, update.timestampMillis.toString())
+        db.putSetting(hashKey, update.updateHash)
+
+        val updatedAccount = target.copy(balance = reconciledBalance)
+        existingCache?.let { list ->
+            val idx = list.indexOfFirst { it.id == target.id }
+            if (idx >= 0) list[idx] = updatedAccount
+        }
+        byIdCache?.put(target.id, updatedAccount)
+
+        return BalanceUpdateResult(
+            account = updatedAccount,
+            previousBalance = target.balance,
+            newBalance = reconciledBalance,
+            reportedBalance = update.balance
+        )
     }
 
     fun recordFromSms(sender: String, body: String, timestamp: Long = System.currentTimeMillis(), refresh: Boolean = true): Transaction? {
@@ -703,8 +883,9 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
                 isFromSms = true
             )
             db.updateTransaction(updated)
-            db.markSmsHashResolved(parsed.smsHash)
-            existingMatch.sourceSmsHash?.let { db.markSmsHashResolved(it) }
+            if (existingMatch.sourceSmsHash != null && existingMatch.sourceSmsHash != parsed.smsHash) {
+                db.markSmsHashResolved(parsed.smsHash)
+            }
             if (refresh) refreshAll()
             return null
         }
@@ -1152,11 +1333,12 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
             .distinct()
             .joinToString(" • ")
 
-        // Permanently remember ALL SMS hashes involved so Sync SMS never re-imports or re-asks!
-        db.markSmsHashResolved(primary.sourceSmsHash)
-        db.markSmsHashResolved(duplicate.sourceSmsHash)
-
+        // Only suppress the absorbed duplicate's SMS hash (if distinct from the kept primary hash)
+        // so Sync SMS won't recreate the merged duplicate, while deleting the primary still allows re-sync.
         val keptHash = primary.sourceSmsHash ?: duplicate.sourceSmsHash
+        if (duplicate.sourceSmsHash != null && duplicate.sourceSmsHash != keptHash) {
+            db.markSmsHashResolved(duplicate.sourceSmsHash)
+        }
         val merged = primary.copy(
             title = bestTitle,
             categoryId = bestCategoryId,

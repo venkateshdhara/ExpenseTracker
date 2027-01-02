@@ -1,9 +1,13 @@
 package com.rupeeorbit.app.ui
 
+import android.app.Activity
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rupeeorbit.app.billing.SubscriptionManager
+import com.rupeeorbit.app.billing.SubscriptionPlanOption
+import com.rupeeorbit.app.billing.SubscriptionUiState
 import com.rupeeorbit.app.data.BackupManager
 import com.rupeeorbit.app.data.DuplicateCandidate
 import com.rupeeorbit.app.data.GoogleDriveApiClient
@@ -11,6 +15,7 @@ import com.rupeeorbit.app.data.RupeeOrbitRepository
 import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.ocr.UpiScreenshotOcr
 import com.rupeeorbit.app.sms.SmsInboxScanner
+import com.rupeeorbit.app.util.Formatters
 import com.rupeeorbit.app.voice.VoiceParsedTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +33,9 @@ enum class BackupSyncStatus {
 
 class RupeeOrbitViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = RupeeOrbitRepository.getInstance(application)
+    private val subscriptionManager = SubscriptionManager.getInstance(application)
+
+    val subscriptionState: StateFlow<SubscriptionUiState> = subscriptionManager.uiState
 
     val accounts: StateFlow<List<Account>> = repo.accounts
     val categories: StateFlow<List<Category>> = repo.categories
@@ -98,16 +106,45 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
     fun setGoogleAccountEmail(email: String) {
         repo.setGoogleAccountEmail(email)
         _lastBackupError.value = null
+        subscriptionManager.onGoogleEmailChanged(email)
         showMessage(if (email.isBlank()) "Signed out of Google account" else "Connected: $email")
+    }
+
+    fun refreshSubscription() {
+        subscriptionManager.recomputeAccessState()
+        subscriptionManager.connectAndSync()
+    }
+
+    fun launchSubscription(activity: Activity, plan: SubscriptionPlanOption) {
+        subscriptionManager.launchSubscriptionFlow(activity, plan)
+    }
+
+    fun restoreSubscriptionPurchases() {
+        subscriptionManager.restorePurchases()
+    }
+
+    fun clearSubscriptionStatus() {
+        subscriptionManager.clearStatusMessage()
+    }
+
+    private fun blockIfReadOnly(actionLabel: String): Boolean {
+        subscriptionManager.recomputeAccessState()
+        if (subscriptionManager.uiState.value.access.isAppLocked) {
+            showMessage("Read-Only Mode: subscribe to $actionLabel.")
+            return true
+        }
+        return false
     }
 
     // Accounts
     fun saveAccount(account: Account) {
+        if (blockIfReadOnly("manage accounts")) return
         repo.saveAccount(account)
         showMessage(if (account.id == 0L) "Added ${account.name}" else "Updated ${account.name}")
     }
 
     fun deleteAccount(account: Account) {
+        if (blockIfReadOnly("manage accounts")) return
         repo.deleteAccount(account.id)
         showMessage("Removed ${account.name}")
     }
@@ -135,6 +172,7 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
 
     // Transactions
     fun addTransaction(tx: Transaction) {
+        if (blockIfReadOnly("add transactions")) return
         val result = repo.addTransaction(tx)
         showMessage(
             when {
@@ -146,11 +184,13 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun updateTransaction(oldTx: Transaction, newTx: Transaction) {
+        if (blockIfReadOnly("edit transactions")) return
         repo.updateTransaction(oldTx, newTx)
         showMessage("Updated ${newTx.title}")
     }
 
     fun deleteTransaction(tx: Transaction) {
+        if (blockIfReadOnly("delete transactions")) return
         repo.deleteTransaction(tx)
         showMessage("Deleted ${tx.title}")
     }
@@ -173,26 +213,50 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
-    // SMS (runs off the main UI thread in a single atomic batch with ONE refreshAll at the end!)
+    // SMS & RCS (runs off the main UI thread in a single atomic batch with ONE refreshAll at the end!)
     fun scanSmsInbox() {
+        if (blockIfReadOnly("sync bank SMS & RCS")) return
         if (_busyMessage.value != null) return
         viewModelScope.launch {
-            _busyMessage.value = "Syncing bank SMS..."
+            _busyMessage.value = "Syncing bank SMS & RCS..."
             val msg = withContext(Dispatchers.IO) {
                 val t0 = System.currentTimeMillis()
                 val fixed = repo.reparseAndFixSmsTransactions(refresh = false)
-                val count = SmsInboxScanner.scanInbox(getApplication(), repo, refreshAfter = false)
+                val scanResult = SmsInboxScanner.scanInbox(getApplication(), repo, refreshAfter = false)
                 val autoMerged = repo.runInBatch(refreshAfter = true) {
                     repo.autoMergeExactReferenceDuplicates()
                 }
-                android.util.Log.d("RupeeOrbitPerf", "Sync SMS completed in ${System.currentTimeMillis() - t0} ms (new=$count, fixed=$fixed, merged=$autoMerged)")
+                val count = scanResult?.importedCount ?: -1
+                val balUpdates = scanResult?.balanceUpdates.orEmpty()
+                android.util.Log.d(
+                    "RupeeOrbitPerf",
+                    "Sync SMS/RCS completed in ${System.currentTimeMillis() - t0} ms (new=$count, bal=${balUpdates.size}, fixed=$fixed, merged=$autoMerged)"
+                )
+                val balSuffix = if (balUpdates.isNotEmpty()) {
+                    val lastBal = balUpdates.last()
+                    if (balUpdates.size == 1) {
+                        " • Balance synced: ${lastBal.account.name} → ${Formatters.rupee(lastBal.newBalance)}"
+                    } else {
+                        " • Synced ${balUpdates.size} account balances"
+                    }
+                } else {
+                    ""
+                }
                 when {
-                    count < 0 -> "Grant READ_SMS permission to scan bank messages"
+                    count < 0 -> "Grant READ_SMS permission to scan bank SMS & RCS messages"
+                    count == 0 && balUpdates.isNotEmpty() -> {
+                        val lastBal = balUpdates.last()
+                        if (balUpdates.size == 1) {
+                            "Synced RCS/SMS balance: ${lastBal.account.name} → ${Formatters.rupee(lastBal.newBalance)}"
+                        } else {
+                            "Synced ${balUpdates.size} account balances from RCS/SMS!"
+                        }
+                    }
                     count == 0 && autoMerged > 0 -> "Auto-merged $autoMerged exact reference duplicate(s)!"
                     count == 0 && fixed > 0 -> "Updated $fixed SMS transaction(s) — inbox up to date"
-                    count == 0 -> "Inbox scanned — all bank SMS up to date"
-                    autoMerged > 0 -> "Imported $count new SMS & auto-merged $autoMerged exact match(es)!"
-                    else -> "Imported $count new SMS & updated $fixed tag(s)!"
+                    count == 0 -> "Inbox scanned — all bank SMS & RCS up to date"
+                    autoMerged > 0 -> "Imported $count new SMS/RCS & auto-merged $autoMerged match(es)!$balSuffix"
+                    else -> "Imported $count new SMS/RCS & updated $fixed tag(s)!$balSuffix"
                 }
             }
             _busyMessage.value = null
@@ -201,11 +265,17 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun simulateBankSms(sender: String, body: String) {
+        if (blockIfReadOnly("sync bank SMS & RCS")) return
         val tx = repo.recordFromSms(sender, body, System.currentTimeMillis())
         if (tx != null) {
             showMessage("Auto-logged ₹${tx.amount.toLong()} • ${tx.title}")
         } else {
-            showMessage("Could not parse or duplicate SMS detected")
+            val bal = repo.applyBalanceUpdateFromMessage(sender, body, System.currentTimeMillis(), forceEvenIfOlder = true)
+            if (bal != null) {
+                showMessage("Updated ${bal.account.name} balance to ${Formatters.rupee(bal.newBalance)}")
+            } else {
+                showMessage("Could not parse or duplicate SMS detected")
+            }
         }
     }
 
@@ -213,9 +283,10 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         imageUri: Uri,
         onParsed: (VoiceParsedTransaction) -> Unit
     ) {
+        if (blockIfReadOnly("scan UPI screenshots")) return
         if (_busyMessage.value != null) return
         viewModelScope.launch {
-            _busyMessage.value = "Scanning payment screenshot..."
+            _busyMessage.value = "Scanning screenshot..."
             val outcome = runCatching {
                 UpiScreenshotOcr.scanAndParse(
                     context = getApplication(),
@@ -227,6 +298,16 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
             }
             _busyMessage.value = null
             outcome.onSuccess { result ->
+                val balUpdate = result.balanceUpdate
+                if (balUpdate != null) {
+                    val applied = repo.applyBalanceUpdate(balUpdate, forceEvenIfOlder = true)
+                    if (applied != null) {
+                        showMessage("Updated ${applied.account.name} balance to ${Formatters.rupee(applied.newBalance)}")
+                    } else {
+                        showMessage("Detected balance ${Formatters.rupee(balUpdate.balance)}, but no matching account was found.")
+                    }
+                    return@onSuccess
+                }
                 onParsed(result.prefill)
                 val amtStr = result.prefill.amount?.let {
                     if (it == it.toLong().toDouble()) " ₹${it.toLong()}" else " ₹${"%.2f".format(it)}"
@@ -257,21 +338,25 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
 
     // Scheduled EMIs
     fun saveScheduled(item: ScheduledTransaction) {
+        if (blockIfReadOnly("manage scheduled payments")) return
         repo.saveScheduled(item)
         showMessage(if (item.id == 0L) "Scheduled ${item.title}" else "Updated ${item.title}")
     }
 
     fun deleteScheduled(item: ScheduledTransaction) {
+        if (blockIfReadOnly("manage scheduled payments")) return
         repo.deleteScheduled(item.id)
         showMessage("Removed scheduled ${item.title}")
     }
 
     fun runScheduledNow(item: ScheduledTransaction) {
+        if (blockIfReadOnly("record scheduled transactions")) return
         repo.runScheduledNow(item)
         showMessage("Recorded EMI: ${item.title}")
     }
 
     fun processDueScheduled() {
+        if (blockIfReadOnly("record scheduled transactions")) return
         val count = repo.processDueScheduledTransactions()
         showMessage(if (count > 0) "Auto-recorded $count due scheduled transaction(s)" else "All scheduled EMIs are up to date")
     }
@@ -293,6 +378,7 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun importCsv(uri: Uri) {
+        if (blockIfReadOnly("import CSV transactions")) return
         if (_busyMessage.value != null) return
         viewModelScope.launch {
             _busyMessage.value = "Importing CSV transactions..."
