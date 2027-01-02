@@ -669,12 +669,10 @@ private fun ScheduledEditorDialog(
 @Composable
 fun SmsAutoReaderScreen(
     hasPermission: Boolean,
-    hasNotificationAccess: Boolean = false,
     smsTransactions: List<Transaction>,
     accounts: List<Account>,
     categories: List<Category>,
     onRequestPermission: () -> Unit,
-    onOpenNotificationAccess: () -> Unit = {},
     onScanInbox: () -> Unit,
     onSimulateSms: (String, String) -> Unit,
     onEditTransaction: (Transaction) -> Unit,
@@ -689,7 +687,7 @@ fun SmsAutoReaderScreen(
         contentPadding = PaddingValues(bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { SubScreenHeader("SMS & RCS Auto-Reader", onBack = onBack) }
+        item { SubScreenHeader("SMS Auto-Reader", onBack = onBack) }
         item {
             SoftCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), cornerRadius = 22.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -706,7 +704,7 @@ fun SmsAutoReaderScreen(
                         )
                     }
                     Text(
-                        "Automatically reads Bank, UPI & Credit Card SMS to extract Amount, Debited/Credited type, Account last 4 digits, Merchant, and Balance updates.",
+                        "Automatically reads Bank, UPI & Credit Card SMS to extract Amount, Debited/Credited type, Account last 4 digits, and Merchant.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -725,44 +723,6 @@ fun SmsAutoReaderScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) { Text("Scan & Fix SMS Tags", fontWeight = FontWeight.Bold) }
-                    }
-                }
-            }
-        }
-
-        item {
-            SoftCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), cornerRadius = 22.dp) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            if (hasNotificationAccess) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive,
-                            null,
-                            tint = if (hasNotificationAccess) tokens.incomeColor else tokens.accentColor
-                        )
-                        Text(
-                            if (hasNotificationAccess) "RCS & Balance Sync Active" else "Enable RCS & Balance Sync",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                    Text(
-                        "Android isolates RCS Business messages (like HDFC Bank RCS Account Balance cards in Google Messages) from standard SMS. Enable Notification Access so RupeeOrbit automatically syncs live RCS balances and alerts — or share an RCS screenshot directly to RupeeOrbit.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = onOpenNotificationAccess,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (hasNotificationAccess) tokens.pillTrackBg else MaterialTheme.colorScheme.primary,
-                            contentColor = if (hasNotificationAccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Text(
-                            if (hasNotificationAccess) "Manage Notification Access" else "Enable RCS Notification Access",
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }

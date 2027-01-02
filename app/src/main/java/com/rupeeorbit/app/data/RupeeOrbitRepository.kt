@@ -5,7 +5,6 @@ import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.reminders.CreditCardBillReminderScheduler
 import com.rupeeorbit.app.reminders.DailyDriveBackupScheduler
 import com.rupeeorbit.app.reminders.DebtReminderScheduler
-import com.rupeeorbit.app.sms.ParsedBalanceUpdate
 import com.rupeeorbit.app.sms.ParsedSmsTransaction
 import com.rupeeorbit.app.sms.SmsParser
 import com.rupeeorbit.app.util.Formatters
@@ -20,18 +19,6 @@ data class DuplicateCandidate(
     val confidenceLabel: String,
     val reason: String,
     val timeDiffMinutes: Long
-)
-
-data class BalanceUpdateResult(
-    val account: Account,
-    val previousBalance: Double,
-    val newBalance: Double,
-    val reportedBalance: Double
-)
-
-data class SmsBatchImportResult(
-    val importedCount: Int,
-    val balanceUpdates: List<BalanceUpdateResult>
 )
 
 class RupeeOrbitRepository private constructor(private val appContext: Context) {
@@ -554,9 +541,9 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
         return isSourceDebitLeg || isDestinationCreditLeg
     }
 
-    /** High-speed batch SMS & RCS ingestion: single SQLite transaction + in-memory indices (zero per-message full-table scans!). */
-    fun recordBatchFromSms(messages: List<Triple<String, String, Long>>, refresh: Boolean = true): SmsBatchImportResult {
-        val result = db.runInTransaction {
+    /** High-speed batch SMS ingestion: single SQLite transaction + in-memory indices (zero per-message full-table scans!). */
+    fun recordBatchFromSms(messages: List<Triple<String, String, Long>>, refresh: Boolean = true): Int {
+        val imported = db.runInTransaction {
             val allCategories = db.getAllCategories()
             val validExpIds = allCategories.filter { it.type == CategoryType.EXPENSE }.map { it.id }.toSet()
             val validIncIds = allCategories.filter { it.type == CategoryType.INCOME }.map { it.id }.toSet()
@@ -571,14 +558,9 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
             val seenHashes = mutableSetOf<String>()
 
             var count = 0
-            val pendingBalanceUpdates = mutableListOf<ParsedBalanceUpdate>()
             // Process oldest -> newest so chronological merchant category inheritance stays accurate
             for ((sender, body, ts) in messages.sortedBy { it.third }) {
-                val parsed = SmsParser.parse(sender, body, ts)
-                if (parsed == null) {
-                    SmsParser.parseBalanceUpdate(sender, body, ts)?.let { pendingBalanceUpdates.add(it) }
-                    continue
-                }
+                val parsed = SmsParser.parse(sender, body, ts) ?: continue
                 if (parsed.smsHash in seenHashes || db.hasSmsHash(parsed.smsHash)) continue
                 seenHashes.add(parsed.smsHash)
 
@@ -664,168 +646,10 @@ class RupeeOrbitRepository private constructor(private val appContext: Context) 
                     count++
                 }
             }
-            val appliedBalances = mutableListOf<BalanceUpdateResult>()
-            for (balUpdate in pendingBalanceUpdates.sortedBy { it.timestampMillis }) {
-                applyBalanceUpdateInternal(
-                    update = balUpdate,
-                    forceEvenIfOlder = false,
-                    existingCache = accountsList,
-                    byIdCache = accountsById,
-                    existingTxns = allExistingTxns
-                )?.let { appliedBalances.add(it) }
-            }
-            SmsBatchImportResult(importedCount = count, balanceUpdates = appliedBalances)
+            count
         }
         if (refresh) refreshAll()
-        return result
-    }
-
-    fun applyBalanceUpdateFromMessage(
-        sender: String,
-        body: String,
-        timestamp: Long = System.currentTimeMillis(),
-        forceEvenIfOlder: Boolean = false,
-        refresh: Boolean = true
-    ): BalanceUpdateResult? {
-        val parsed = SmsParser.parseBalanceUpdate(sender, body, timestamp) ?: return null
-        return applyBalanceUpdate(parsed, forceEvenIfOlder = forceEvenIfOlder, refresh = refresh)
-    }
-
-    fun applyBalanceUpdate(
-        update: ParsedBalanceUpdate,
-        forceEvenIfOlder: Boolean = false,
-        refresh: Boolean = true
-    ): BalanceUpdateResult? {
-        val result = db.runInTransaction {
-            applyBalanceUpdateInternal(update, forceEvenIfOlder = forceEvenIfOlder)
-        }
-        if (result != null && refresh) refreshAll()
-        return result
-    }
-
-    private fun applyBalanceUpdateInternal(
-        update: ParsedBalanceUpdate,
-        forceEvenIfOlder: Boolean,
-        existingCache: MutableList<Account>? = null,
-        byIdCache: MutableMap<Long, Account>? = null,
-        existingTxns: List<Transaction>? = null
-    ): BalanceUpdateResult? {
-        val existing = existingCache ?: db.getAllAccounts().toMutableList()
-        val digits = update.accountLastFour
-        val bankHint = update.bankHint
-
-        fun matchesDigits(acc: Account, targetDigits: String): Boolean {
-            val stored = acc.lastFourDigits
-            val fromName = Regex("""\b([0-9]{3,4})\b""").find(acc.name)?.groupValues?.get(1).orEmpty()
-            return (stored.isNotBlank() && (stored.endsWith(targetDigits) || targetDigits.endsWith(stored))) ||
-                (fromName.isNotBlank() && (fromName.endsWith(targetDigits) || targetDigits.endsWith(fromName)))
-        }
-
-        var account: Account? = null
-        if (!digits.isNullOrBlank()) {
-            val digitMatches = existing.filter { matchesDigits(it, digits) }
-            account = digitMatches.firstOrNull { acc ->
-                acc.type == update.inferredAccountType &&
-                    (bankHint.isNullOrBlank() || acc.name.contains(bankHint, ignoreCase = true))
-            } ?: digitMatches.firstOrNull { it.type == update.inferredAccountType }
-                ?: digitMatches.firstOrNull { bankHint != null && it.name.contains(bankHint, ignoreCase = true) }
-                ?: digitMatches.firstOrNull()
-        } else if (!bankHint.isNullOrBlank()) {
-            val bankMatches = existing.filter {
-                it.type == update.inferredAccountType && it.name.contains(bankHint, ignoreCase = true)
-            }
-            if (bankMatches.size == 1) account = bankMatches.first()
-        }
-
-        if (account == null && !digits.isNullOrBlank()) {
-            val label = buildString {
-                if (!bankHint.isNullOrBlank()) {
-                    append(bankHint)
-                    append(" ")
-                }
-                append(
-                    when (update.inferredAccountType) {
-                        AccountType.CREDIT_CARD -> "Credit Card"
-                        AccountType.LOAN -> "Loan Account"
-                        AccountType.WALLET -> "Wallet"
-                        else -> "Bank"
-                    }
-                )
-                append(" ")
-                append(digits)
-            }.trim()
-            val created = Account(
-                name = label,
-                type = update.inferredAccountType,
-                balance = update.balance,
-                lastFourDigits = digits,
-                accentHex = when (update.inferredAccountType) {
-                    AccountType.CREDIT_CARD -> 0xFF7C3AEDL
-                    AccountType.LOAN -> 0xFFD97706L
-                    AccountType.WALLET -> 0xFF06B6D4L
-                    else -> 0xFF0EA5E9L
-                }
-            )
-            val newId = db.upsertAccount(created)
-            val saved = created.copy(id = newId)
-            existingCache?.add(saved)
-            byIdCache?.put(newId, saved)
-            db.putSetting("bal_sync_ts_$newId", update.timestampMillis.toString())
-            db.putSetting("bal_sync_hash_$newId", update.updateHash)
-            return BalanceUpdateResult(
-                account = saved,
-                previousBalance = 0.0,
-                newBalance = update.balance,
-                reportedBalance = update.balance
-            )
-        }
-
-        val target = account ?: return null
-        val tsKey = "bal_sync_ts_${target.id}"
-        val hashKey = "bal_sync_hash_${target.id}"
-
-        if (!forceEvenIfOlder) {
-            if (db.getSetting(hashKey, "") == update.updateHash) return null
-            val lastSyncTs = db.getSetting(tsKey, "").toLongOrNull() ?: 0L
-            if (lastSyncTs > 0L && update.timestampMillis < lastSyncTs) return null
-        }
-
-        // Reconcile any transactions strictly AFTER the balance message timestamp (+60s grace) so balance stays exact
-        val txns = existingTxns ?: db.getAllTransactions()
-        var postDelta = 0.0
-        val cutoffTs = update.timestampMillis + 60_000L
-        for (tx in txns) {
-            if (tx.timestamp <= cutoffTs) continue
-            if (tx.accountId == target.id) {
-                postDelta += when (tx.type) {
-                    TransactionType.EXPENSE -> if (target.type == AccountType.CREDIT_CARD) +tx.amount else -tx.amount
-                    TransactionType.INCOME -> if (target.type == AccountType.CREDIT_CARD || target.type == AccountType.LOAN) -tx.amount else +tx.amount
-                    TransactionType.TRANSFER -> if (target.type == AccountType.CREDIT_CARD) +tx.amount else -tx.amount
-                }
-            }
-            if (tx.type == TransactionType.TRANSFER && tx.toAccountId == target.id) {
-                postDelta += if (target.type == AccountType.CREDIT_CARD || target.type == AccountType.LOAN) -tx.amount else +tx.amount
-            }
-        }
-
-        val reconciledBalance = update.balance + postDelta
-        db.setAccountBalance(target.id, reconciledBalance)
-        db.putSetting(tsKey, update.timestampMillis.toString())
-        db.putSetting(hashKey, update.updateHash)
-
-        val updatedAccount = target.copy(balance = reconciledBalance)
-        existingCache?.let { list ->
-            val idx = list.indexOfFirst { it.id == target.id }
-            if (idx >= 0) list[idx] = updatedAccount
-        }
-        byIdCache?.put(target.id, updatedAccount)
-
-        return BalanceUpdateResult(
-            account = updatedAccount,
-            previousBalance = target.balance,
-            newBalance = reconciledBalance,
-            reportedBalance = update.balance
-        )
+        return imported
     }
 
     fun recordFromSms(sender: String, body: String, timestamp: Long = System.currentTimeMillis(), refresh: Boolean = true): Transaction? {

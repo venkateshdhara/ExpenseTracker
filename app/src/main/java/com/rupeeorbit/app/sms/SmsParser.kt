@@ -22,16 +22,6 @@ data class ParsedSmsTransaction(
     val rawBody: String
 )
 
-data class ParsedBalanceUpdate(
-    val balance: Double,
-    val accountLastFour: String?,
-    val inferredAccountType: AccountType,
-    val bankHint: String?,
-    val timestampMillis: Long,
-    val updateHash: String,
-    val rawBody: String
-)
-
 object SmsParser {
     // Universal Indian currency prefix: matches Rs, Rs., Rs:, INR, INR., INR:, ₹ (with lookbehind so words like "years 2026" never false-match)
     private const val CURRENCY_TOKEN = """(?:(?<![a-zA-Z])(?:rs|inr)\.?:?|₹)"""
@@ -112,25 +102,6 @@ object SmsParser {
     )
     private val avlBalRegex = Regex(
         """(?i)(?:avl\.?\s*bal|avail\.?\s*bal|available\s+balance|new\s+bal(?:ance)?|closing\s+bal(?:ance)?|updated\s+bal(?:ance)?|bal(?:ance)?)\s*(?:is|:)?\s*$CURRENCY_TOKEN\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
-    )
-
-    // Balance-only enquiry / RCS Balance Card patterns (e.g. HDFC RCS: "Your account balance for account ending with 1535 is ₹34,038.51")
-    private val balanceIgnoreKeywords = listOf(
-        "otp", "one time password", "verification code", "do not share",
-        "minimum due", "min due", "total amount due", "payment due",
-        "minimum balance", "min balance", "monthly average balance", "maintain a balance", "maintain balance",
-        "insufficient balance", "insufficient funds", "low balance alert",
-        "credit limit", "available limit", "avail limit", "cash limit",
-        "pre-approved", "pre approved", "loan upto", "loan up to"
-    )
-    private val balanceLabelToAmountRegex = Regex(
-        """(?i)(?:account\s+balance|available\s+bal(?:ance)?|avail\.?\s*bal(?:ance)?|avl\.?\s*bal(?:ance)?|current\s+bal(?:ance)?|clear\s+bal(?:ance)?|closing\s+bal(?:ance)?|ledger\s+bal(?:ance)?|net\s+bal(?:ance)?|total\s+bal(?:ance)?|updated\s+bal(?:ance)?|\bbal(?:ance)?\s+(?:for|in|of))[\s\S]{0,110}?(?:is|of|:|=)\s*$CURRENCY_TOKEN\s*(-?[0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
-    )
-    private val directBalanceRegex = Regex(
-        """(?i)(?:account\s+balance|available\s+bal(?:ance)?|avail\.?\s*bal(?:ance)?|avl\.?\s*bal(?:ance)?|current\s+bal(?:ance)?|clear\s+bal(?:ance)?|closing\s+bal(?:ance)?|ledger\s+bal(?:ance)?|net\s+bal(?:ance)?|total\s+bal(?:ance)?|updated\s+bal(?:ance)?)\s*(?:as\s+on\s+[^\n₹]{1,28}?)?\s*(?:is|of|:|=)?\s*$CURRENCY_TOKEN\s*(-?[0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
-    )
-    private val ocrFallbackBalanceRegex = Regex(
-        """(?i)(?:account\s+balance|available\s+bal(?:ance)?|current\s+bal(?:ance)?|clear\s+bal(?:ance)?|closing\s+bal(?:ance)?|\bbal(?:ance)?\s+(?:for|in|of))[\s\S]{0,110}?(?:is|of|:|=)\s*(?:$CURRENCY_TOKEN|[?RF£€¥])?\s*(-?[0-9][0-9,]*\.[0-9]{2}|-?[0-9]{1,2}(?:,[0-9]{2,3})+)"""
     )
 
     // --- INDIAN PAYMENT RAIL STRUCTURED NARRATION EXTRACTORS (NEFT, RTGS, UPI, IMPS, NACH, CHEQUE) ---
@@ -380,65 +351,6 @@ object SmsParser {
             referenceNumber = refNum,
             smsHash = hash,
             rawBody = body.trim()
-        )
-    }
-
-    /**
-     * Parses standalone bank balance notifications from RCS for Business (e.g. Google Messages HDFC Bank
-     * balance cards), standard SMS balance enquiries, or shared balance screenshots.
-     * Returns null for transaction alerts (handled by [parse]) and non-balance promotional/OTP texts.
-     */
-    fun parseBalanceUpdate(
-        sender: String,
-        body: String,
-        timestamp: Long = System.currentTimeMillis(),
-        allowOcrCurrencyFallback: Boolean = false
-    ): ParsedBalanceUpdate? {
-        if (isPersonalMobileSender(sender)) return null
-        val cleanedBody = body.trim()
-        if (cleanedBody.length < 12) return null
-
-        // Do not hijack completed debit/credit transaction alerts
-        if (parse(sender, cleanedBody, timestamp) != null) return null
-
-        val lower = cleanedBody.lowercase(Locale.US)
-        if (balanceIgnoreKeywords.any { lower.contains(it) }) return null
-        if (!lower.contains("balance") && !lower.contains("bal ") && !lower.contains("bal:") && !lower.contains("bal.")) {
-            return null
-        }
-
-        val amountStr = balanceLabelToAmountRegex.find(cleanedBody)?.groupValues?.get(1)
-            ?: directBalanceRegex.find(cleanedBody)?.groupValues?.get(1)
-            ?: (if (allowOcrCurrencyFallback) ocrFallbackBalanceRegex.find(cleanedBody)?.groupValues?.get(1) else null)
-            ?: return null
-
-        val balance = amountStr.replace(",", "").toDoubleOrNull() ?: return null
-        if (balance < -100_000_000.0 || balance > 1_000_000_000.0) return null
-
-        val maskMatch = accountMaskRegex.find(cleanedBody)
-        val lastDigits = maskMatch?.let { m ->
-            m.groupValues[1].ifBlank { m.groupValues[2].ifBlank { m.groupValues[3] } }
-        } ?: fallbackMaskRegex.find(cleanedBody)?.groupValues?.get(1)
-
-        val bankHint = extractBankHint(sender, cleanedBody)
-        if (lastDigits.isNullOrBlank() && bankHint.isNullOrBlank()) return null
-
-        val inferredAccountType = when {
-            lower.contains("loan account") || lower.contains("home loan") || lower.contains("car loan") || lower.contains("personal loan") -> AccountType.LOAN
-            lower.contains("credit card") || lower.contains("cc ") || lower.contains("card ending") -> AccountType.CREDIT_CARD
-            lower.contains("prepaid card") || lower.contains("wallet") -> AccountType.WALLET
-            else -> AccountType.BANK
-        }
-
-        val hashSeed = "bal|${bankHint.orEmpty()}|${lastDigits.orEmpty()}|${"%.2f".format(Locale.US, balance)}|${timestamp / 60_000}"
-        return ParsedBalanceUpdate(
-            balance = balance,
-            accountLastFour = lastDigits,
-            inferredAccountType = inferredAccountType,
-            bankHint = bankHint,
-            timestampMillis = timestamp,
-            updateHash = sha256(hashSeed),
-            rawBody = cleanedBody
         )
     }
 

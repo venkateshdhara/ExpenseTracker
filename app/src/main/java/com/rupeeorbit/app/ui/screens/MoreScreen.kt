@@ -78,8 +78,6 @@ fun MoreScreen(
     autoBackupEnabled: Boolean,
     onToggleAutoBackup: (Boolean) -> Unit,
     hasSmsPermission: Boolean,
-    hasNotificationAccess: Boolean = false,
-    onOpenNotificationAccess: () -> Unit = {},
     onSignInGoogle: () -> Unit,
     onSignOutGoogle: () -> Unit,
     onSelectTheme: (OrbitThemeStyle) -> Unit,
@@ -225,12 +223,10 @@ fun MoreScreen(
         )
         MoreSection.SMS_CENTER -> SmsAutoReaderScreen(
             hasPermission = hasSmsPermission,
-            hasNotificationAccess = hasNotificationAccess,
             smsTransactions = transactions.filter { it.isFromSms },
             accounts = accounts,
             categories = categories,
             onRequestPermission = onRequestSmsPermission,
-            onOpenNotificationAccess = onOpenNotificationAccess,
             onScanInbox = onScanSmsInbox,
             onSimulateSms = onSimulateBankSms,
             onEditTransaction = onEditTransaction,

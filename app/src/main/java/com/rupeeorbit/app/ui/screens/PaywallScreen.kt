@@ -173,7 +173,7 @@ fun PaywallScreen(
                             is SubscriptionAccessState.TrialActive ->
                                 "You have ${access.daysLeft} day${if (access.daysLeft == 1) "" else "s"} left in your free trial. Choose a plan to keep uninterrupted access."
                             is SubscriptionAccessState.LockedTrialExpired ->
-                                "Your ledger is in Read-Only Mode: you can still browse Insights, Accounts, History & Restore Google Drive backups. Subscribe to unlock adding transactions, SMS/RCS auto-sync, and UPI screenshot scanning."
+                                "Your ledger is in Read-Only Mode: you can still browse Insights, Accounts, History & Restore Google Drive backups. Subscribe to unlock adding transactions, SMS auto-sync, and UPI screenshot scanning."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -12,7 +12,6 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.rupeeorbit.app.model.*
-import com.rupeeorbit.app.sms.ParsedBalanceUpdate
 import com.rupeeorbit.app.sms.ParsedSmsTransaction
 import com.rupeeorbit.app.sms.SmsParser
 import com.rupeeorbit.app.voice.VoiceParsedTransaction
@@ -50,8 +49,7 @@ data class ScreenshotOcrResult(
     val appSource: UpiAppSource,
     val prefill: VoiceParsedTransaction,
     val referenceNumber: String?,
-    val rawText: String,
-    val balanceUpdate: ParsedBalanceUpdate? = null
+    val rawText: String
 )
 
 object UpiScreenshotOcr {
@@ -203,33 +201,6 @@ object UpiScreenshotOcr {
             Regex("""(?m)^\s*(?:[^a-z0-9\n]{0,2}|[a-z0-9]\s+)?received\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(fullText)
         val isIncome = hasExplicitIncome && !hasExplicitDebit
         val txType = if (isIncome) TransactionType.INCOME else TransactionType.EXPENSE
-
-        // 2b. Check if this screenshot is an RCS / SMS Bank Balance Card (e.g. HDFC Bank RCS Account Balance)
-        if (!hasExplicitDebit && !hasExplicitIncome && source == UpiAppSource.GENERIC_UPI) {
-            val detectedBalance = SmsParser.parseBalanceUpdate(
-                sender = "",
-                body = fullText,
-                timestamp = System.currentTimeMillis(),
-                allowOcrCurrencyFallback = true
-            )
-            if (detectedBalance != null) {
-                return ScreenshotOcrResult(
-                    appSource = source,
-                    prefill = VoiceParsedTransaction(
-                        type = TransactionType.INCOME,
-                        amount = detectedBalance.balance,
-                        title = "${detectedBalance.bankHint ?: "Bank"} Balance Update",
-                        note = "RCS Balance Screenshot",
-                        categoryId = null,
-                        accountId = null,
-                        sourceLabel = "Bank Balance Card"
-                    ),
-                    referenceNumber = null,
-                    rawText = fullText,
-                    balanceUpdate = detectedBalance
-                )
-            }
-        }
 
         // 3. Extract Amount (app-specific + layout-aware + cross-verified against ₹ OCR quirks)
         val amount = extractAmount(lines, fullText, source, imageWidth, imageHeight)

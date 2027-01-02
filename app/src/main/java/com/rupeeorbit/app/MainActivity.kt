@@ -172,16 +172,12 @@ fun RupeeOrbitRoot(
     val lastBackupError by vm.lastBackupError.collectAsState()
     val subscriptionState by vm.subscriptionState.collectAsState()
     val isAppLocked = subscriptionState.access.isAppLocked
-    var hasNotificationAccess by remember {
-        mutableStateOf(com.rupeeorbit.app.sms.BankNotificationListenerService.isNotificationAccessEnabled(context))
-    }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 vm.refreshSubscription()
-                hasNotificationAccess = com.rupeeorbit.app.sms.BankNotificationListenerService.isNotificationAccessEnabled(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -660,7 +656,7 @@ fun RupeeOrbitRoot(
                             },
                             onVoiceAddClick = launchVoiceEntry,
                             onScanSmsClick = {
-                                requireWriteAccess("sync bank SMS & RCS") {
+                                requireWriteAccess("sync bank SMS") {
                                     if (hasSmsPermission) vm.scanSmsInbox() else requestSmsPermissions()
                                 }
                             },
@@ -751,12 +747,6 @@ fun RupeeOrbitRoot(
                             autoBackupEnabled = autoBackupEnabled,
                             onToggleAutoBackup = { vm.setAutoBackupEnabled(it) },
                             hasSmsPermission = hasSmsPermission,
-                            hasNotificationAccess = hasNotificationAccess,
-                            onOpenNotificationAccess = {
-                                requireWriteAccess("enable RCS auto-sync") {
-                                    com.rupeeorbit.app.sms.BankNotificationListenerService.openNotificationAccessSettings(context)
-                                }
-                            },
                             onSignInGoogle = triggerGoogleSignIn,
                             onSignOutGoogle = { vm.setGoogleAccountEmail("") },
                             onSelectTheme = { vm.setThemeStyle(it.name); vm.showMessage("Theme: ${it.label}") },
@@ -783,12 +773,12 @@ fun RupeeOrbitRoot(
                             onProcessDueScheduled = { requireWriteAccess("record scheduled transactions") { vm.processDueScheduled() } },
                             onRequestSmsPermission = { requireWriteAccess("enable SMS auto-read") { requestSmsPermissions() } },
                             onScanSmsInbox = {
-                                requireWriteAccess("sync bank SMS & RCS") {
+                                requireWriteAccess("sync bank SMS") {
                                     if (hasSmsPermission) vm.scanSmsInbox() else requestSmsPermissions()
                                 }
                             },
                             onSimulateBankSms = { sender, body ->
-                                requireWriteAccess("sync bank SMS & RCS") {
+                                requireWriteAccess("sync bank SMS") {
                                     vm.simulateBankSms(sender, body)
                                 }
                             },

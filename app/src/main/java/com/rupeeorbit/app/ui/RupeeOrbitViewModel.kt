@@ -15,7 +15,6 @@ import com.rupeeorbit.app.data.RupeeOrbitRepository
 import com.rupeeorbit.app.model.*
 import com.rupeeorbit.app.ocr.UpiScreenshotOcr
 import com.rupeeorbit.app.sms.SmsInboxScanner
-import com.rupeeorbit.app.util.Formatters
 import com.rupeeorbit.app.voice.VoiceParsedTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -213,50 +212,27 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
-    // SMS & RCS (runs off the main UI thread in a single atomic batch with ONE refreshAll at the end!)
+    // SMS (runs off the main UI thread in a single atomic batch with ONE refreshAll at the end!)
     fun scanSmsInbox() {
-        if (blockIfReadOnly("sync bank SMS & RCS")) return
+        if (blockIfReadOnly("sync bank SMS")) return
         if (_busyMessage.value != null) return
         viewModelScope.launch {
-            _busyMessage.value = "Syncing bank SMS & RCS..."
+            _busyMessage.value = "Syncing bank SMS..."
             val msg = withContext(Dispatchers.IO) {
                 val t0 = System.currentTimeMillis()
                 val fixed = repo.reparseAndFixSmsTransactions(refresh = false)
-                val scanResult = SmsInboxScanner.scanInbox(getApplication(), repo, refreshAfter = false)
+                val count = SmsInboxScanner.scanInbox(getApplication(), repo, refreshAfter = false)
                 val autoMerged = repo.runInBatch(refreshAfter = true) {
                     repo.autoMergeExactReferenceDuplicates()
                 }
-                val count = scanResult?.importedCount ?: -1
-                val balUpdates = scanResult?.balanceUpdates.orEmpty()
-                android.util.Log.d(
-                    "RupeeOrbitPerf",
-                    "Sync SMS/RCS completed in ${System.currentTimeMillis() - t0} ms (new=$count, bal=${balUpdates.size}, fixed=$fixed, merged=$autoMerged)"
-                )
-                val balSuffix = if (balUpdates.isNotEmpty()) {
-                    val lastBal = balUpdates.last()
-                    if (balUpdates.size == 1) {
-                        " • Balance synced: ${lastBal.account.name} → ${Formatters.rupee(lastBal.newBalance)}"
-                    } else {
-                        " • Synced ${balUpdates.size} account balances"
-                    }
-                } else {
-                    ""
-                }
+                android.util.Log.d("RupeeOrbitPerf", "Sync SMS completed in ${System.currentTimeMillis() - t0} ms (new=$count, fixed=$fixed, merged=$autoMerged)")
                 when {
-                    count < 0 -> "Grant READ_SMS permission to scan bank SMS & RCS messages"
-                    count == 0 && balUpdates.isNotEmpty() -> {
-                        val lastBal = balUpdates.last()
-                        if (balUpdates.size == 1) {
-                            "Synced RCS/SMS balance: ${lastBal.account.name} → ${Formatters.rupee(lastBal.newBalance)}"
-                        } else {
-                            "Synced ${balUpdates.size} account balances from RCS/SMS!"
-                        }
-                    }
+                    count < 0 -> "Grant READ_SMS permission to scan bank messages"
                     count == 0 && autoMerged > 0 -> "Auto-merged $autoMerged exact reference duplicate(s)!"
                     count == 0 && fixed > 0 -> "Updated $fixed SMS transaction(s) — inbox up to date"
-                    count == 0 -> "Inbox scanned — all bank SMS & RCS up to date"
-                    autoMerged > 0 -> "Imported $count new SMS/RCS & auto-merged $autoMerged match(es)!$balSuffix"
-                    else -> "Imported $count new SMS/RCS & updated $fixed tag(s)!$balSuffix"
+                    count == 0 -> "Inbox scanned — all bank SMS up to date"
+                    autoMerged > 0 -> "Imported $count new SMS & auto-merged $autoMerged exact match(es)!"
+                    else -> "Imported $count new SMS & updated $fixed tag(s)!"
                 }
             }
             _busyMessage.value = null
@@ -265,17 +241,12 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun simulateBankSms(sender: String, body: String) {
-        if (blockIfReadOnly("sync bank SMS & RCS")) return
+        if (blockIfReadOnly("sync bank SMS")) return
         val tx = repo.recordFromSms(sender, body, System.currentTimeMillis())
         if (tx != null) {
             showMessage("Auto-logged ₹${tx.amount.toLong()} • ${tx.title}")
         } else {
-            val bal = repo.applyBalanceUpdateFromMessage(sender, body, System.currentTimeMillis(), forceEvenIfOlder = true)
-            if (bal != null) {
-                showMessage("Updated ${bal.account.name} balance to ${Formatters.rupee(bal.newBalance)}")
-            } else {
-                showMessage("Could not parse or duplicate SMS detected")
-            }
+            showMessage("Could not parse or duplicate SMS detected")
         }
     }
 
@@ -286,7 +257,7 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
         if (blockIfReadOnly("scan UPI screenshots")) return
         if (_busyMessage.value != null) return
         viewModelScope.launch {
-            _busyMessage.value = "Scanning screenshot..."
+            _busyMessage.value = "Scanning payment screenshot..."
             val outcome = runCatching {
                 UpiScreenshotOcr.scanAndParse(
                     context = getApplication(),
@@ -298,16 +269,6 @@ class RupeeOrbitViewModel(application: Application) : AndroidViewModel(applicati
             }
             _busyMessage.value = null
             outcome.onSuccess { result ->
-                val balUpdate = result.balanceUpdate
-                if (balUpdate != null) {
-                    val applied = repo.applyBalanceUpdate(balUpdate, forceEvenIfOlder = true)
-                    if (applied != null) {
-                        showMessage("Updated ${applied.account.name} balance to ${Formatters.rupee(applied.newBalance)}")
-                    } else {
-                        showMessage("Detected balance ${Formatters.rupee(balUpdate.balance)}, but no matching account was found.")
-                    }
-                    return@onSuccess
-                }
                 onParsed(result.prefill)
                 val amtStr = result.prefill.amount?.let {
                     if (it == it.toLong().toDouble()) " ₹${it.toLong()}" else " ₹${"%.2f".format(it)}"

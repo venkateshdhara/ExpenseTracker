@@ -294,13 +294,6 @@ class RupeeOrbitDatabase(context: Context) :
         )
     }
 
-    fun setAccountBalance(accountId: Long, newBalance: Double) {
-        writableDatabase.execSQL(
-            "UPDATE accounts SET balance = ? WHERE id = ?",
-            arrayOf<Any>(newBalance, accountId)
-        )
-    }
-
     fun deleteAccount(accountId: Long) {
         writableDatabase.delete("accounts", "id = ?", arrayOf(accountId.toString()))
     }
